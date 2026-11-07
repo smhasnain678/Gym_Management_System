@@ -28,6 +28,7 @@ class ReportTest extends TestCase
             'name' => 'Admin User',
             'email' => 'admin@example.com',
             'password' => bcrypt('password'),
+            'role' => 'admin',
         ]);
     }
 
