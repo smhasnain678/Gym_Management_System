@@ -21,8 +21,7 @@ use Illuminate\Support\Facades\Route;
 | WarmUp — Web Routes
 |--------------------------------------------------------------------------
 |
-| Version 1 — Single-role (Gym Owner) authentication only.
-| Members, Trainers, and Staff are managed as records, not accounts.
+| Role-based access control with action-level permissions and admin invariants.
 |
 */
 
@@ -72,24 +71,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
-    
-    // Activity Logs
-    Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 
     // Notifications
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
     Route::post('/notifications/{notification}/mark-read', [NotificationController::class, 'markAsRead'])->name('notifications.mark-read');
     Route::get('/api/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('api.notifications.unread-count');
-
-
-    // Settings
-    Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
-    Route::patch('/settings', [SettingsController::class, 'update'])->name('settings.update');
-
-    // Backup & Restore (Phase 14)
-    Route::get('/settings/backup/download', [SettingsController::class, 'downloadBackup'])->name('settings.backup.download');
-    Route::post('/settings/backup/restore', [SettingsController::class, 'restoreBackup'])->name('settings.backup.restore');
 
     // Membership Plans
     Route::resource('membership-plans', MembershipPlanController::class);
@@ -117,23 +104,41 @@ Route::middleware('auth')->group(function () {
     Route::post('/fees/pay',                 [FeeController::class, 'pay'])->name('fees.pay');
     Route::get('/fees/receipt/{payment}',    [FeeController::class, 'receipt'])->name('fees.receipt');
 
-    // Reports
-    Route::get('/reports', [App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
-    Route::get('/reports/revenue', [App\Http\Controllers\ReportController::class, 'revenue'])->name('reports.revenue');
-    Route::get('/reports/attendance', [App\Http\Controllers\ReportController::class, 'attendance'])->name('reports.attendance');
-    Route::get('/reports/members', [App\Http\Controllers\ReportController::class, 'members'])->name('reports.members');
-    Route::get('/reports/members/{member}/print', [App\Http\Controllers\ReportController::class, 'printMember'])->name('reports.members.print');
-    Route::get('/reports/memberships', [App\Http\Controllers\ReportController::class, 'memberships'])->name('reports.memberships');
-    Route::get('/reports/trainers', [App\Http\Controllers\ReportController::class, 'trainers'])->name('reports.trainers');
-    Route::get('/reports/fees', [App\Http\Controllers\ReportController::class, 'fees'])->name('reports.fees');
-    Route::get('/reports/expenses', [App\Http\Controllers\ReportController::class, 'expenses'])->name('reports.expenses');
-
-    // Expense Management
-    Route::resource('expenses', ExpenseController::class)->except(['show']);
-    Route::post('expense-categories', [ExpenseCategoryController::class, 'store'])->name('expense-categories.store');
     // Global Search
     Route::get('/api/search', [App\Http\Controllers\SearchController::class, 'index'])->name('api.search');
 
-    // Offline Sync API (Phase 14)
-    Route::post('/api/offline/sync', [OfflineSyncController::class, 'sync'])->name('api.offline.sync');
+    // -------------------------------------------------------------------------
+    // Admin-Only Routes (Role: admin)
+    // -------------------------------------------------------------------------
+    Route::middleware('role:admin')->group(function () {
+
+        // Activity Logs
+        Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
+
+        // Settings & Branding
+        Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+        Route::patch('/settings', [SettingsController::class, 'update'])->name('settings.update');
+
+        // Backup & Restore
+        Route::get('/settings/backup/download', [SettingsController::class, 'downloadBackup'])->name('settings.backup.download');
+        Route::post('/settings/backup/restore', [SettingsController::class, 'restoreBackup'])->name('settings.backup.restore');
+
+        // Reports
+        Route::get('/reports', [App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/revenue', [App\Http\Controllers\ReportController::class, 'revenue'])->name('reports.revenue');
+        Route::get('/reports/attendance', [App\Http\Controllers\ReportController::class, 'attendance'])->name('reports.attendance');
+        Route::get('/reports/members', [App\Http\Controllers\ReportController::class, 'members'])->name('reports.members');
+        Route::get('/reports/members/{member}/print', [App\Http\Controllers\ReportController::class, 'printMember'])->name('reports.members.print');
+        Route::get('/reports/memberships', [App\Http\Controllers\ReportController::class, 'memberships'])->name('reports.memberships');
+        Route::get('/reports/trainers', [App\Http\Controllers\ReportController::class, 'trainers'])->name('reports.trainers');
+        Route::get('/reports/fees', [App\Http\Controllers\ReportController::class, 'fees'])->name('reports.fees');
+        Route::get('/reports/expenses', [App\Http\Controllers\ReportController::class, 'expenses'])->name('reports.expenses');
+
+        // Expense Management
+        Route::resource('expenses', ExpenseController::class)->except(['show']);
+        Route::post('expense-categories', [ExpenseCategoryController::class, 'store'])->name('expense-categories.store');
+
+        // Offline Sync API (Admin Lockdown)
+        Route::post('/api/offline/sync', [OfflineSyncController::class, 'sync'])->name('api.offline.sync');
+    });
 });

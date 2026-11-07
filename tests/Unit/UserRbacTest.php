@@ -125,3 +125,4 @@ class UserRbacTest extends TestCase
         $this->assertFalse($member->fresh()->hasPermission('members.view'));
     }
 }
+
