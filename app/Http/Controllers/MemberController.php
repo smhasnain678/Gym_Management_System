@@ -107,6 +107,7 @@ class MemberController extends Controller
         }
 
         $member = Member::create([
+            'code'                    => app(\App\Services\MemberCodeService::class)->next(),
             'name'                    => $validated['name'],
             'email'                   => $validated['email'] ?? null,
             'phone'                   => $validated['phone'],
