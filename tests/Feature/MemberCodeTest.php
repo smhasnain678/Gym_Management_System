@@ -212,6 +212,106 @@ class MemberCodeTest extends TestCase
         $this->assertMatchesRegularExpression('/^MEM-\d{4,}$/', $member->code);
     }
 
+    public function test_offline_sync_member_create_assigns_code_and_increments_for_web(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+
+        // Create member via offline sync API
+        $response = $this->actingAs($admin)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                [
+                    'type' => 'member_create',
+                    'data' => [
+                        'name'         => 'Sync Member',
+                        'phone'        => '03008888888',
+                        'gender'       => 'male',
+                        'joining_date' => now()->toDateString(),
+                        'status'       => 'active',
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+        $syncMember = Member::where('phone', '03008888888')->firstOrFail();
+        $this->assertNotNull($syncMember->code);
+        $this->assertMatchesRegularExpression('/^MEM-\d{4,}$/', $syncMember->code);
+
+        $syncNumber = (int) substr($syncMember->code, 4);
+
+        // Next web-created member gets the following sequential number
+        $webResponse = $this->actingAs($admin)->post(route('members.store'), [
+            'name'         => 'Web Member After Sync',
+            'phone'        => '03008888889',
+            'gender'       => 'female',
+            'joining_date' => now()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        $webResponse->assertRedirect();
+        $webMember = Member::where('phone', '03008888889')->firstOrFail();
+        $this->assertNotNull($webMember->code);
+        $this->assertMatchesRegularExpression('/^MEM-\d{4,}$/', $webMember->code);
+
+        $webNumber = (int) substr($webMember->code, 4);
+        $this->assertEquals($syncNumber + 1, $webNumber);
+    }
+
+    public function test_migrating_with_existing_members_seeds_counter_and_avoids_duplicate(): void
+    {
+        // Rollback the 3 migrations so we are in the pre-migration state
+        $this->artisan('migrate:rollback', ['--step' => 3])->assertExitCode(0);
+
+        // Insert 3 legacy members directly into members table before code column exists
+        \DB::table('members')->insert([
+            [
+                'name'         => 'Legacy Member 1',
+                'phone'        => '03007777001',
+                'gender'       => 'male',
+                'joining_date' => '2025-01-01',
+                'status'       => 'active',
+                'created_at'   => now(),
+                'updated_at'   => now(),
+            ],
+            [
+                'name'         => 'Legacy Member 2',
+                'phone'        => '03007777002',
+                'gender'       => 'female',
+                'joining_date' => '2025-01-02',
+                'status'       => 'active',
+                'created_at'   => now(),
+                'updated_at'   => now(),
+            ],
+            [
+                'name'         => 'Legacy Member 3',
+                'phone'        => '03007777003',
+                'gender'       => 'other',
+                'joining_date' => '2025-01-03',
+                'status'       => 'active',
+                'created_at'   => now(),
+                'updated_at'   => now(),
+            ],
+        ]);
+
+        $this->assertEquals(3, \DB::table('members')->count());
+
+        // Run migrations: backfill codes + sequence seeding + user_id linkage
+        $this->artisan('migrate')->assertExitCode(0);
+
+        // Verify backfill assigned MEM-0001, MEM-0002, MEM-0003
+        $legacyCodes = \DB::table('members')->orderBy('id')->pluck('code')->toArray();
+        $this->assertEquals(['MEM-0001', 'MEM-0002', 'MEM-0003'], $legacyCodes);
+
+        // Verify counter last_value was seeded from existing member count (3, not 0)
+        $sequence = \DB::table('member_code_sequences')->first();
+        $this->assertNotNull($sequence);
+        $this->assertEquals(3, $sequence->last_value);
+
+        // Create a new member (N+1)
+        $newMember = $this->makeMember(['phone' => '03007777004']);
+        $this->assertEquals('MEM-0004', $newMember->code);
+    }
+
     public function test_member_code_and_links_migrations_rollback_safely(): void
     {
         $this->artisan('migrate:rollback', ['--step' => 3])->assertExitCode(0);
