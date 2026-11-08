@@ -1,0 +1,343 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\GymSetting;
+use App\Models\Member;
+use App\Models\Trainer;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Tests\TestCase;
+
+class MemberCodeAuthTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        GymSetting::firstOrCreate([], [
+            'gym_name'   => 'WarmUp Fitness',
+            'owner_name' => 'Admin Owner',
+            'phone'      => '1234567890',
+            'email'      => 'info@warmup.test',
+            'currency'   => 'PKR',
+        ]);
+    }
+
+    private function createMemberWithUser(array $memberOverrides = [], array $userOverrides = []): array
+    {
+        $code = $memberOverrides['code'] ?? null;
+
+        $user = User::factory()->create(array_merge([
+            'role'      => 'member',
+            'password'  => Hash::make('password123'),
+            'is_active' => true,
+        ], $userOverrides));
+
+        $memberData = array_merge([
+            'name'         => 'Test Member',
+            'phone'        => '03001234567',
+            'gender'       => 'male',
+            'joining_date' => now()->toDateString(),
+            'status'       => 'active',
+            'user_id'      => $user->id,
+        ], $memberOverrides);
+
+        if ($code) {
+            $memberData['code'] = $code;
+        }
+
+        $member = Member::create($memberData);
+
+        // Update user email to synthetic email {code}@member.warmup.local
+        $user->update(['email' => strtolower($member->code) . '@member.warmup.local']);
+
+        return [$member, $user];
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Portal Rendering
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function test_login_page_renders_three_card_portal(): void
+    {
+        $response = $this->get(route('login'));
+        $response->assertStatus(200);
+        $response->assertSee('portal', false);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Owner Card
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function test_owner_card_authenticates_admin_and_redirects_to_dashboard(): void
+    {
+        $admin = User::factory()->create([
+            'email'     => 'admin@warmup.test',
+            'password'  => Hash::make('secret123'),
+            'role'      => 'admin',
+            'is_active' => true,
+        ]);
+
+        $response = $this->post(route('login'), [
+            'portal'   => 'owner',
+            'email'    => 'admin@warmup.test',
+            'password' => 'secret123',
+        ]);
+
+        $response->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_owner_card_rejects_non_admin_with_card_mismatch_error(): void
+    {
+        $trainer = User::factory()->create([
+            'email'     => 'trainer@warmup.test',
+            'password'  => Hash::make('secret123'),
+            'role'      => 'trainer',
+            'is_active' => true,
+        ]);
+
+        $receptionist = User::factory()->create([
+            'email'     => 'receptionist@warmup.test',
+            'password'  => Hash::make('secret123'),
+            'role'      => 'receptionist',
+            'is_active' => true,
+        ]);
+
+        foreach ([$trainer, $receptionist] as $user) {
+            $response = $this->post(route('login'), [
+                'portal'   => 'owner',
+                'email'    => $user->email,
+                'password' => 'secret123',
+            ]);
+
+            $response->assertRedirect();
+            $response->assertSessionHasErrors(['email' => 'Invalid credentials for this portal.']);
+            $this->assertGuest();
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Staff Card
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function test_staff_card_authenticates_trainer_and_redirects_to_trainer_dashboard(): void
+    {
+        $trainer = User::factory()->create([
+            'email'     => 'trainer@warmup.test',
+            'password'  => Hash::make('secret123'),
+            'role'      => 'trainer',
+            'is_active' => true,
+        ]);
+
+        $response = $this->post(route('login'), [
+            'portal'   => 'staff',
+            'email'    => 'trainer@warmup.test',
+            'password' => 'secret123',
+        ]);
+
+        $response->assertRedirect(route('trainer.dashboard'));
+        $this->assertAuthenticatedAs($trainer);
+    }
+
+    public function test_staff_card_authenticates_receptionist_and_redirects_to_staff_dashboard(): void
+    {
+        $receptionist = User::factory()->create([
+            'email'     => 'receptionist@warmup.test',
+            'password'  => Hash::make('secret123'),
+            'role'      => 'receptionist',
+            'is_active' => true,
+        ]);
+
+        $response = $this->post(route('login'), [
+            'portal'   => 'staff',
+            'email'    => 'receptionist@warmup.test',
+            'password' => 'secret123',
+        ]);
+
+        $response->assertRedirect(route('staff.dashboard'));
+        $this->assertAuthenticatedAs($receptionist);
+    }
+
+    public function test_staff_card_rejects_admin_and_member_with_card_mismatch_error(): void
+    {
+        $admin = User::factory()->create([
+            'email'     => 'admin@warmup.test',
+            'password'  => Hash::make('secret123'),
+            'role'      => 'admin',
+            'is_active' => true,
+        ]);
+
+        [$member, $memberUser] = $this->createMemberWithUser();
+
+        foreach ([$admin, $memberUser] as $user) {
+            $response = $this->post(route('login'), [
+                'portal'   => 'staff',
+                'email'    => $user->email,
+                'password' => 'password123',
+            ]);
+
+            $response->assertRedirect();
+            $response->assertSessionHasErrors(['email' => 'Invalid credentials for this portal.']);
+            $this->assertGuest();
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Member Card
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function test_member_card_authenticates_member_and_redirects_to_member_dashboard(): void
+    {
+        [$member, $user] = $this->createMemberWithUser([], ['password' => Hash::make('secret123')]);
+
+        $response = $this->post(route('login'), [
+            'portal'   => 'member',
+            'code'     => $member->code,
+            'password' => 'secret123',
+        ]);
+
+        $response->assertRedirect(route('member.dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_member_card_rejects_code_only_attempt_without_password(): void
+    {
+        [$member, $user] = $this->createMemberWithUser();
+
+        $response = $this->post(route('login'), [
+            'portal' => 'member',
+            'code'   => $member->code,
+        ]);
+
+        $response->assertSessionHasErrors('password');
+        $this->assertGuest();
+    }
+
+    public function test_member_card_rejects_unlinked_member(): void
+    {
+        $member = Member::create([
+            'name'         => 'Unlinked Member',
+            'phone'        => '03009990001',
+            'gender'       => 'male',
+            'joining_date' => now()->toDateString(),
+            'status'       => 'active',
+            'user_id'      => null,
+        ]);
+
+        $response = $this->post(route('login'), [
+            'portal'   => 'member',
+            'code'     => $member->code,
+            'password' => 'password123',
+        ]);
+
+        $response->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_member_card_rejects_suspended_member(): void
+    {
+        [$member, $user] = $this->createMemberWithUser(['status' => 'suspended']);
+
+        $response = $this->post(route('login'), [
+            'portal'   => 'member',
+            'code'     => $member->code,
+            'password' => 'password123',
+        ]);
+
+        $response->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_member_card_rejects_soft_deleted_member(): void
+    {
+        [$member, $user] = $this->createMemberWithUser();
+        $member->delete(); // soft delete
+
+        $response = $this->post(route('login'), [
+            'portal'   => 'member',
+            'code'     => $member->code,
+            'password' => 'password123',
+        ]);
+
+        $response->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_member_card_rejects_inactive_user(): void
+    {
+        [$member, $user] = $this->createMemberWithUser([], ['is_active' => false]);
+
+        $response = $this->post(route('login'), [
+            'portal'   => 'member',
+            'code'     => $member->code,
+            'password' => 'password123',
+        ]);
+
+        $response->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_member_card_is_rate_limited(): void
+    {
+        [$member, $user] = $this->createMemberWithUser();
+        RateLimiter::clear('member-login:' . strtolower($member->code) . '|127.0.0.1');
+
+        // 5 consecutive failed attempts
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('login'), [
+                'portal'   => 'member',
+                'code'     => $member->code,
+                'password' => 'wrong-pass',
+            ]);
+        }
+
+        // 6th attempt must be rate-limited
+        $response = $this->post(route('login'), [
+            'portal'   => 'member',
+            'code'     => $member->code,
+            'password' => 'wrong-pass',
+        ]);
+
+        $response->assertSessionHasErrors('code');
+        $this->assertStringContainsString('Too many login attempts', session('errors')->first('code'));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Deny-by-Default: Remaining Routes Protected
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function test_non_admin_cannot_access_gated_admin_routes(): void
+    {
+        $trainer = User::factory()->create(['role' => 'trainer', 'is_active' => true]);
+        $receptionist = User::factory()->create(['role' => 'receptionist', 'is_active' => true]);
+        $member = User::factory()->create(['role' => 'member', 'is_active' => true]);
+
+        foreach ([$trainer, $receptionist, $member] as $user) {
+            $this->actingAs($user)->get(route('dashboard'))->assertStatus(403);
+            $this->actingAs($user)->get(route('members.index'))->assertStatus(403);
+            $this->actingAs($user)->get(route('trainers.index'))->assertStatus(403);
+            $this->actingAs($user)->get(route('fees.index'))->assertStatus(403);
+            $this->actingAs($user)->get(route('attendances.index'))->assertStatus(403);
+            $this->actingAs($user)->get(route('membership-plans.index'))->assertStatus(403);
+            $this->actingAs($user)->get(route('api.search'))->assertStatus(403);
+        }
+    }
+
+    public function test_admin_can_access_gated_admin_routes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+
+        $this->actingAs($admin)->get(route('dashboard'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('members.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('trainers.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('fees.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('attendances.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('membership-plans.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('api.search'))->assertStatus(200);
+    }
+}
