@@ -10,7 +10,7 @@ return new class extends Migration
     /**
      * Create the member_code_sequences table (atomic counter).
      * One-row table, locked with lockForUpdate for concurrency safety.
-     * Never uses MAX(code) or MAX(id) — uses only the counter.
+     * Never uses MAX(code) or MAX(id) at runtime — uses only the counter.
      */
     public function up(): void
     {
@@ -21,11 +21,13 @@ return new class extends Migration
         });
 
         // Seed the counter to the highest currently-assigned code number.
-        // If members table already has codes from the backfill, pick the max.
-        $maxCode = DB::table('members')->orderByRaw("CAST(SUBSTR(code, 5) AS INTEGER) DESC")->value('code');
-        $lastValue = 0;
-        if ($maxCode) {
-            $lastValue = (int) substr($maxCode, 4);
+        // If members table already has members from the backfill, seed from count / highest code.
+        $count = (int) DB::table('members')->count();
+        $lastValue = $count;
+
+        $latestCode = DB::table('members')->whereNotNull('code')->orderBy('id', 'desc')->value('code');
+        if ($latestCode && preg_match('/^MEM-(\d+)$/', $latestCode, $matches)) {
+            $lastValue = max($count, (int) $matches[1]);
         }
 
         DB::table('member_code_sequences')->insert([
@@ -40,4 +42,3 @@ return new class extends Migration
         Schema::dropIfExists('member_code_sequences');
     }
 };
-
