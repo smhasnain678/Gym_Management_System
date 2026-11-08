@@ -375,4 +375,80 @@ class MemberCodeAuthTest extends TestCase
             $this->actingAs($other)->get(route('member.dashboard'))->assertStatus(403);
         }
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Admin can reach all gated routes (restore from 095da13)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function test_admin_can_access_gated_admin_routes(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+
+        $this->actingAs($admin)->get(route('dashboard'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('members.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('trainers.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('fees.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('attendances.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('membership-plans.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('api.search'))->assertStatus(200);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Forgot Password: synthetic member emails are blocked
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function test_forgot_password_blocks_synthetic_member_email(): void
+    {
+        // Create a linked member account whose user email is synthetic
+        [$member, $memberUser] = $this->createMemberWithUser([], [
+            'password' => Hash::make('password123'),
+        ]);
+
+        // Confirm the synthetic email format
+        $syntheticEmail = $memberUser->email;
+        $this->assertStringEndsWith('@member.warmup.local', $syntheticEmail);
+
+        // 1. POST to forgot-password with the synthetic email
+        $response = $this->post(route('password.email'), [
+            'email' => $syntheticEmail,
+        ]);
+
+        // 2. Must NOT write a reset token for the synthetic email
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $syntheticEmail]);
+
+        // 3. Must return the same generic back-with-status response as an unknown email
+        $unknownResponse = $this->post(route('password.email'), [
+            'email' => 'nobody@warmup.test',
+        ]);
+
+        // Both responses: back() (no redirect to reset form), session has 'status'
+        $response->assertSessionHas('status');
+        $unknownResponse->assertSessionHas('status');
+
+        // Neither should redirect to the reset form; both stay on the forgot-password page.
+        // The reset-password route contains 'reset-password' — verify neither redirects there.
+        $this->assertStringNotContainsString(
+            'reset-password',
+            (string) $response->headers->get('Location', '')
+        );
+        $this->assertStringNotContainsString(
+            'reset-password',
+            (string) $unknownResponse->headers->get('Location', '')
+        );
+
+        // 4. Admin forgot-password flow must still work normally
+        $admin = User::factory()->create([
+            'role'      => 'admin',
+            'is_active' => true,
+            'email'     => 'admin-fp@warmup.test',
+        ]);
+
+        $adminResponse = $this->post(route('password.email'), [
+            'email' => 'admin-fp@warmup.test',
+        ]);
+
+        // Admin email: redirects directly to the reset form (FYP flow) and writes a token
+        $adminResponse->assertRedirect();
+        $this->assertDatabaseHas('password_reset_tokens', ['email' => 'admin-fp@warmup.test']);
+    }
 }
