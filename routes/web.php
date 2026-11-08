@@ -26,16 +26,16 @@ use Illuminate\Support\Facades\Route;
 */
 
 // -------------------------------------------------------------------------
-// Root redirect: send guests to login, authenticated users to dashboard
+// Root redirect: send guests to login, authenticated users to role dashboard
 // -------------------------------------------------------------------------
 Route::get('/', function () {
     return auth()->check()
-        ? redirect()->route('dashboard')
+        ? redirect(LoginController::redirectPathForUser(auth()->user()))
         : redirect()->route('login');
 });
 
 // -------------------------------------------------------------------------
-// Guest-only routes (redirect to dashboard if already authenticated)
+// Guest-only routes (redirect to role dashboard if already authenticated)
 // -------------------------------------------------------------------------
 Route::middleware('guest')->group(function () {
 
@@ -61,56 +61,71 @@ Route::middleware('guest')->group(function () {
 // -------------------------------------------------------------------------
 Route::middleware('auth')->group(function () {
 
-    // Dashboard
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-
     // Logout
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
-    // Profile
+    // Profile (shared across all authenticated roles)
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
 
-    // Notifications
+    // Notifications (shared across all authenticated roles)
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
     Route::post('/notifications/{notification}/mark-read', [NotificationController::class, 'markAsRead'])->name('notifications.mark-read');
     Route::get('/api/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('api.notifications.unread-count');
 
-    // Membership Plans
-    Route::resource('membership-plans', MembershipPlanController::class);
-    Route::patch('membership-plans/{membershipPlan}/toggle-status', [MembershipPlanController::class, 'toggleStatus'])
-         ->name('membership-plans.toggle-status');
+    // -------------------------------------------------------------------------
+    // Role-specific Portals & Dashboards
+    // -------------------------------------------------------------------------
+    Route::middleware('role:trainer')->get('/trainer/dashboard', function () {
+        return view('trainer.dashboard');
+    })->name('trainer.dashboard');
 
-    // Members
-    Route::resource('members', MemberController::class);
-    Route::post('members/{member}/assign-membership',  [MemberController::class, 'assignMembership'])->name('members.assign-membership');
-    Route::post('members/{member}/renew-membership',   [MemberController::class, 'renewMembership'])->name('members.renew-membership');
-    Route::post('members/{member}/record-payment',     [MemberController::class, 'recordPayment'])->name('members.record-payment');
-    Route::patch('members/{member}/toggle-status',     [MemberController::class, 'toggleStatus'])->name('members.toggle-status');
+    Route::middleware('role:receptionist')->get('/staff/dashboard', function () {
+        return view('staff.dashboard');
+    })->name('staff.dashboard');
 
-    // Trainers
-    Route::resource('trainers', TrainerController::class);
-    Route::patch('trainers/{trainer}/toggle-status', [TrainerController::class, 'toggleStatus'])->name('trainers.toggle-status');
-
-    // Attendance
-    Route::resource('attendances', App\Http\Controllers\AttendanceController::class)->only(['index', 'store', 'update']);
-    Route::patch('attendances/{attendance}/checkout', [App\Http\Controllers\AttendanceController::class, 'checkout'])->name('attendances.checkout');
-
-    // Fee Management
-    Route::get('/fees',                      [FeeController::class, 'index'])->name('fees.index');
-    Route::get('/fees/history',              [FeeController::class, 'history'])->name('fees.history');
-    Route::post('/fees/pay',                 [FeeController::class, 'pay'])->name('fees.pay');
-    Route::get('/fees/receipt/{payment}',    [FeeController::class, 'receipt'])->name('fees.receipt');
-
-    // Global Search
-    Route::get('/api/search', [App\Http\Controllers\SearchController::class, 'index'])->name('api.search');
+    Route::middleware('role:member')->get('/member/dashboard', function () {
+        return view('member.dashboard');
+    })->name('member.dashboard');
 
     // -------------------------------------------------------------------------
-    // Admin-Only Routes (Role: admin)
+    // Admin-Only Routes (Role: admin) — Deny-by-Default
     // -------------------------------------------------------------------------
     Route::middleware('role:admin')->group(function () {
+
+        // Admin Dashboard
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+        // Membership Plans
+        Route::resource('membership-plans', MembershipPlanController::class);
+        Route::patch('membership-plans/{membershipPlan}/toggle-status', [MembershipPlanController::class, 'toggleStatus'])
+             ->name('membership-plans.toggle-status');
+
+        // Members Management
+        Route::resource('members', MemberController::class);
+        Route::post('members/{member}/assign-membership',  [MemberController::class, 'assignMembership'])->name('members.assign-membership');
+        Route::post('members/{member}/renew-membership',   [MemberController::class, 'renewMembership'])->name('members.renew-membership');
+        Route::post('members/{member}/record-payment',     [MemberController::class, 'recordPayment'])->name('members.record-payment');
+        Route::patch('members/{member}/toggle-status',     [MemberController::class, 'toggleStatus'])->name('members.toggle-status');
+
+        // Trainers Management
+        Route::resource('trainers', TrainerController::class);
+        Route::patch('trainers/{trainer}/toggle-status', [TrainerController::class, 'toggleStatus'])->name('trainers.toggle-status');
+
+        // Attendance Management
+        Route::resource('attendances', App\Http\Controllers\AttendanceController::class)->only(['index', 'store', 'update']);
+        Route::patch('attendances/{attendance}/checkout', [App\Http\Controllers\AttendanceController::class, 'checkout'])->name('attendances.checkout');
+
+        // Fee Management
+        Route::get('/fees',                      [FeeController::class, 'index'])->name('fees.index');
+        Route::get('/fees/history',              [FeeController::class, 'history'])->name('fees.history');
+        Route::post('/fees/pay',                 [FeeController::class, 'pay'])->name('fees.pay');
+        Route::get('/fees/receipt/{payment}',    [FeeController::class, 'receipt'])->name('fees.receipt');
+
+        // Global Search API
+        Route::get('/api/search', [App\Http\Controllers\SearchController::class, 'index'])->name('api.search');
 
         // Activity Logs
         Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');

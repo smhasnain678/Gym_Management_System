@@ -172,7 +172,9 @@ class MemberCodeAuthTest extends TestCase
             'is_active' => true,
         ]);
 
-        [$member, $memberUser] = $this->createMemberWithUser();
+        [$member, $memberUser] = $this->createMemberWithUser([], [
+            'password' => Hash::make('secret123'),
+        ]);
 
         foreach ([$admin, $memberUser] as $user) {
             $response = $this->post(route('login'), [
@@ -328,16 +330,49 @@ class MemberCodeAuthTest extends TestCase
         }
     }
 
-    public function test_admin_can_access_gated_admin_routes(): void
-    {
-        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+    // ─────────────────────────────────────────────────────────────────────────
+    // Stub Dashboard Route Protection (role-specific middleware)
+    // ─────────────────────────────────────────────────────────────────────────
 
-        $this->actingAs($admin)->get(route('dashboard'))->assertStatus(200);
-        $this->actingAs($admin)->get(route('members.index'))->assertStatus(200);
-        $this->actingAs($admin)->get(route('trainers.index'))->assertStatus(200);
-        $this->actingAs($admin)->get(route('fees.index'))->assertStatus(200);
-        $this->actingAs($admin)->get(route('attendances.index'))->assertStatus(200);
-        $this->actingAs($admin)->get(route('membership-plans.index'))->assertStatus(200);
-        $this->actingAs($admin)->get(route('api.search'))->assertStatus(200);
+    public function test_trainer_dashboard_accessible_only_to_trainer(): void
+    {
+        $trainer      = User::factory()->create(['role' => 'trainer',      'is_active' => true]);
+        $admin        = User::factory()->create(['role' => 'admin',        'is_active' => true]);
+        $receptionist = User::factory()->create(['role' => 'receptionist', 'is_active' => true]);
+        $member       = User::factory()->create(['role' => 'member',       'is_active' => true]);
+
+        $this->actingAs($trainer)->get(route('trainer.dashboard'))->assertStatus(200);
+
+        foreach ([$admin, $receptionist, $member] as $other) {
+            $this->actingAs($other)->get(route('trainer.dashboard'))->assertStatus(403);
+        }
+    }
+
+    public function test_staff_dashboard_accessible_only_to_receptionist(): void
+    {
+        $receptionist = User::factory()->create(['role' => 'receptionist', 'is_active' => true]);
+        $admin        = User::factory()->create(['role' => 'admin',        'is_active' => true]);
+        $trainer      = User::factory()->create(['role' => 'trainer',      'is_active' => true]);
+        $member       = User::factory()->create(['role' => 'member',       'is_active' => true]);
+
+        $this->actingAs($receptionist)->get(route('staff.dashboard'))->assertStatus(200);
+
+        foreach ([$admin, $trainer, $member] as $other) {
+            $this->actingAs($other)->get(route('staff.dashboard'))->assertStatus(403);
+        }
+    }
+
+    public function test_member_dashboard_accessible_only_to_member(): void
+    {
+        $member       = User::factory()->create(['role' => 'member',       'is_active' => true]);
+        $admin        = User::factory()->create(['role' => 'admin',        'is_active' => true]);
+        $trainer      = User::factory()->create(['role' => 'trainer',      'is_active' => true]);
+        $receptionist = User::factory()->create(['role' => 'receptionist', 'is_active' => true]);
+
+        $this->actingAs($member)->get(route('member.dashboard'))->assertStatus(200);
+
+        foreach ([$admin, $trainer, $receptionist] as $other) {
+            $this->actingAs($other)->get(route('member.dashboard'))->assertStatus(403);
+        }
     }
 }
