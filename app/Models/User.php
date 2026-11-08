@@ -76,6 +76,16 @@ class User extends Authenticatable
         return $this->role === 'member';
     }
 
+    public function member(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Member::class);
+    }
+
+    public function trainer(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Trainer::class);
+    }
+
     public function permissions(): HasMany
     {
         return $this->hasMany(UserPermission::class);

@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Trainer extends Model
 {
     protected $fillable = [
+        'user_id',
         'name',
         'email',
         'phone',
@@ -26,10 +28,15 @@ class Trainer extends Model
     {
         return [
             'date_of_birth' => 'date',
-            'joining_date' => 'date',
-            'salary' => 'decimal:2',
-            'is_active' => 'boolean',
+            'joining_date'  => 'date',
+            'salary'        => 'decimal:2',
+            'is_active'     => 'boolean',
         ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function members(): HasMany

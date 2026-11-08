@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\MemberCodeService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,8 @@ class Member extends Model
 
     protected $fillable = [
         'trainer_id',
+        'code',
+        'user_id',
         'name',
         'email',
         'phone',
@@ -34,15 +37,29 @@ class Member extends Model
     {
         return [
             'date_of_birth' => 'date',
-            'joining_date' => 'date',
-            'height' => 'decimal:2',
-            'weight' => 'decimal:2',
+            'joining_date'  => 'date',
+            'height'        => 'decimal:2',
+            'weight'        => 'decimal:2',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Member $member) {
+            if (empty($member->code)) {
+                $member->code = app(MemberCodeService::class)->next();
+            }
+        });
     }
 
     public function trainer(): BelongsTo
     {
         return $this->belongsTo(Trainer::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function memberships(): HasMany
