@@ -41,7 +41,7 @@ class ForgotPasswordController extends Controller
         // Always show the generic success message to prevent user enumeration.
         // Synthetic member emails ({code}@member.warmup.local) are never eligible
         // for self-service password resets — members must contact the front desk.
-        if (! $user || str_ends_with($request->email, '@member.warmup.local')) {
+        if (! $user || str_ends_with(strtolower($request->email), '@member.warmup.local')) {
             return back()->with('status', __('If that email is registered, a reset link has been generated.'));
         }
 

@@ -152,6 +152,15 @@
                     {{ __('Profile') }}
                 </a>
 
+                @if(auth()->user()->isAdmin())
+                <a href="{{ route('users.index') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
+                          {{ request()->routeIs('users.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
+                    <i data-lucide="user-cog" class="w-4.5 h-4.5 flex-shrink-0"></i>
+                    {{ __('Users') }}
+                </a>
+                @endif
+
                 <a href="{{ route('settings.index') }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
                           {{ request()->routeIs('settings.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
