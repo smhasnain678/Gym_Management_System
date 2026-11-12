@@ -448,6 +448,9 @@ class MemberLoginAccountTest extends TestCase
         ]);
         $member->refresh();
 
+        // Logout admin before logging in as member
+        auth()->logout();
+
         // Attempt login via member portal card
         $response = $this->post(route('login'), [
             'portal'   => 'member',
@@ -474,6 +477,9 @@ class MemberLoginAccountTest extends TestCase
 
         // Deactivate user directly
         User::where('id', $member->user_id)->update(['is_active' => false]);
+
+        // Logout admin before logging in as member
+        auth()->logout();
 
         $response = $this->post(route('login'), [
             'portal'   => 'member',
@@ -602,10 +608,10 @@ class MemberLoginAccountTest extends TestCase
 
         // Perform offline sync member_delete
         $response = $this->actingAs($admin)->postJson('/api/offline/sync', [
-            'mutations' => [
+            'actions' => [
                 [
-                    'action' => 'member_delete',
-                    'data'   => [
+                    'type' => 'member_delete',
+                    'data' => [
                         'id' => $member->id,
                     ],
                 ],
@@ -619,5 +625,79 @@ class MemberLoginAccountTest extends TestCase
 
         $user->refresh();
         $this->assertFalse($user->is_active);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 20. Admin sees the Member Portal Account card on the show page
+    // ─────────────────────────────────────────────────────────────────────────
+    public function test_admin_sees_member_portal_card_on_show_page(): void
+    {
+        $admin  = $this->createAdmin();
+        $member = $this->createMember();
+
+        $response = $this->actingAs($admin)->get(route('members.show', $member));
+
+        $response->assertStatus(200);
+        $response->assertSee('Member Portal Account');
+        $response->assertSee('member-portal-card');
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 21. Non-admin does NOT see the Member Portal Account card
+    // ─────────────────────────────────────────────────────────────────────────
+    public function test_non_admin_does_not_see_member_portal_card(): void
+    {
+        $trainer = User::factory()->create(['role' => 'trainer', 'is_active' => true]);
+        $member  = $this->createMember();
+
+        $response = $this->actingAs($trainer)->get(route('members.show', $member));
+
+        // Trainer is redirected (403) or denied by role middleware; either way no card shown
+        $response->assertStatus(403);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 22. Flash password banner appears on show page immediately after creation
+    // ─────────────────────────────────────────────────────────────────────────
+    public function test_flash_password_banner_appears_after_account_creation(): void
+    {
+        $admin  = $this->createAdmin();
+        $member = $this->createMember();
+
+        // Create account with explicit password
+        $this->actingAs($admin)->post(route('members.create-login', $member), [
+            'password' => 'ShowMeOnce99!',
+        ]);
+
+        // Follow redirect to show page — the flash is still in session
+        $response = $this->actingAs($admin)->get(route('members.show', $member));
+
+        $response->assertStatus(200);
+        $response->assertSee('ShowMeOnce99!');
+        $response->assertSee('password-banner');
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 23. Flash password banner does NOT appear on a subsequent reload
+    // ─────────────────────────────────────────────────────────────────────────
+    public function test_flash_password_banner_absent_on_second_load(): void
+    {
+        $admin  = $this->createAdmin();
+        $member = $this->createMember();
+
+        // Create account
+        $this->actingAs($admin)->post(route('members.create-login', $member), [
+            'password' => 'ShowMeOnce99!',
+        ]);
+
+        // First load — consumes the flash
+        $this->actingAs($admin)->get(route('members.show', $member));
+
+        // Second load — flash must be gone
+        $response = $this->actingAs($admin)->get(route('members.show', $member));
+
+        $response->assertStatus(200);
+        $response->assertDontSee('ShowMeOnce99!');
+        $response->assertDontSee('password-banner');
     }
 }

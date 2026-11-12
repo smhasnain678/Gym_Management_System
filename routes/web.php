@@ -114,6 +114,10 @@ Route::middleware('auth')->group(function () {
         Route::post('members/{member}/renew-membership',   [MemberController::class, 'renewMembership'])->name('members.renew-membership');
         Route::post('members/{member}/record-payment',     [MemberController::class, 'recordPayment'])->name('members.record-payment');
         Route::patch('members/{member}/toggle-status',     [MemberController::class, 'toggleStatus'])->name('members.toggle-status');
+        Route::post('members/{member}/create-login',       [MemberController::class, 'createLogin'])->name('members.create-login');
+        Route::post('members/{member}/reset-password',     [MemberController::class, 'resetPassword'])->name('members.reset-password');
+        Route::post('members/{member}/unlink-login',       [MemberController::class, 'unlinkLogin'])->name('members.unlink-login');
+        Route::post('members/{member}/reactivate-login',   [MemberController::class, 'reactivateLogin'])->name('members.reactivate-login');
 
         // Trainers Management
         Route::resource('trainers', TrainerController::class);

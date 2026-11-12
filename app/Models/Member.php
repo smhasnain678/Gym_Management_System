@@ -50,6 +50,12 @@ class Member extends Model
                 $member->code = app(MemberCodeService::class)->next();
             }
         });
+
+        static::deleted(function (Member $member) {
+            if ($member->user_id) {
+                User::where('id', $member->user_id)->update(['is_active' => false]);
+            }
+        });
     }
 
     public function trainer(): BelongsTo
