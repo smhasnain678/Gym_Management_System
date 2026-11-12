@@ -647,4 +647,142 @@ class RoleDashboardsAndScopingTest extends TestCase
         $response->assertDontSee('Monthly Expenses');
         $response->assertDontSee('Net Profit');
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 9. Trainer receipt scoping
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Helper: create a FeePayment for the given member.
+     */
+    private function createPaymentForMember(Member $member): FeePayment
+    {
+        $plan = MembershipPlan::create([
+            'name'          => 'Receipt Plan',
+            'duration_days' => 30,
+            'price'         => 2000,
+            'is_active'     => true,
+        ]);
+
+        $membership = MemberMembership::create([
+            'member_id'          => $member->id,
+            'membership_plan_id' => $plan->id,
+            'start_date'         => now()->toDateString(),
+            'end_date'           => now()->addDays(30)->toDateString(),
+            'total_amount'       => 2000,
+            'paid_amount'        => 2000,
+            'remaining_amount'   => 0,
+            'status'             => 'active',
+        ]);
+
+        return FeePayment::create([
+            'member_id'            => $member->id,
+            'member_membership_id' => $membership->id,
+            'amount_paid'          => 2000,
+            'payment_date'         => now()->toDateString(),
+            'payment_method'       => 'cash',
+        ]);
+    }
+
+    public function test_trainer_can_view_receipt_for_assigned_member(): void
+    {
+        [$trainerUser, $trainer] = $this->createTrainerUser();
+
+        $assignedMember = Member::create([
+            'trainer_id'   => $trainer->id,
+            'name'         => 'Assigned Fee Member',
+            'phone'        => '03001234501',
+            'gender'       => 'male',
+            'joining_date' => now()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        $payment = $this->createPaymentForMember($assignedMember);
+
+        $this->actingAs($trainerUser)
+            ->get(route('fees.receipt', $payment))
+            ->assertStatus(200);
+    }
+
+    public function test_trainer_cannot_view_receipt_for_unassigned_member(): void
+    {
+        [$trainerUser] = $this->createTrainerUser();
+
+        $unassignedMember = Member::create([
+            'trainer_id'   => null,
+            'name'         => 'Unassigned Fee Member',
+            'phone'        => '03009876501',
+            'gender'       => 'female',
+            'joining_date' => now()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        $payment = $this->createPaymentForMember($unassignedMember);
+
+        $this->actingAs($trainerUser)
+            ->get(route('fees.receipt', $payment))
+            ->assertStatus(403);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 10. Temporary password banner lifecycle
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function test_temporary_password_banner_is_absent_without_session_flag(): void
+    {
+        // Fresh login with no temporary_password session key → banner must not appear.
+        $receptionist = $this->createReceptionistUser();
+
+        $response = $this->actingAs($receptionist)
+            ->get(route('staff.dashboard'));
+
+        $response->assertStatus(200);
+        $response->assertDontSee('You are using a temporary password.');
+    }
+
+    public function test_temporary_password_banner_is_absent_after_page_reload(): void
+    {
+        // Simulates a page reload: a new request WITHOUT the temporary_password session key
+        // must not render the banner. This is verified by making a request without
+        // withSession(['temporary_password' => true]).
+        $receptionist = $this->createReceptionistUser();
+
+        // No session key set → banner must be absent (this is the state after dismissal/reload)
+        $this->actingAs($receptionist)
+            ->get(route('staff.dashboard'))
+            ->assertStatus(200)
+            ->assertDontSee('You are using a temporary password.');
+    }
+
+    public function test_temporary_password_banner_absent_after_password_change(): void
+    {
+        // After updatePassword the session is invalidated (Auth::logout + invalidate).
+        // A subsequent request authenticated with the user (but no temp-password session)
+        // must not show the banner.
+        $user = User::factory()->create([
+            'role'      => 'receptionist',
+            'password'  => bcrypt('OldPassword1!'),
+            'is_active' => true,
+        ]);
+        // Give the receptionist the minimum permissions so the dashboard is reachable.
+        $user->givePermission('members.view');
+
+        // Simulate the POST to update-password (session will be invalidated server-side).
+        $this->actingAs($user)
+            ->withSession(['temporary_password' => true])
+            ->put(route('profile.password'), [
+                'current_password'      => 'OldPassword1!',
+                'password'              => 'NewPassword1!',
+                'password_confirmation' => 'NewPassword1!',
+            ])
+            ->assertRedirect(route('login'));
+
+        // After logout, re-authenticate with fresh session (no temp flag).
+        $response = $this->actingAs($user)
+            ->get(route('staff.dashboard'));
+
+        $response->assertStatus(200);
+        $response->assertDontSee('You are using a temporary password.');
+    }
 }
+
