@@ -742,12 +742,29 @@ class RoleDashboardsAndScopingTest extends TestCase
 
     public function test_temporary_password_banner_is_absent_after_page_reload(): void
     {
-        // Simulates a page reload: a new request WITHOUT the temporary_password session key
-        // must not render the banner. This is verified by making a request without
-        // withSession(['temporary_password' => true]).
+        // The banner is driven by a plain persistent session key ('temporary_password'),
+        // NOT a Laravel flash() value — so it does NOT auto-expire after one request.
+        // A genuine two-consecutive-request test must therefore:
+        //   Request 1 — set the key → banner present.
+        //   Request 2 — explicitly remove the key (flushSession) → banner absent.
+        //
+        // NOTE: withSession([]) is a no-op (it iterates zero keys and changes nothing),
+        // so it cannot be used to clear the session between requests.
         $receptionist = $this->createReceptionistUser();
 
-        // No session key set → banner must be absent (this is the state after dismissal/reload)
+        // Request 1: banner visible when session key is present.
+        $this->actingAs($receptionist)
+            ->withSession(['temporary_password' => true])
+            ->get(route('staff.dashboard'))
+            ->assertStatus(200)
+            ->assertSee('You are using a temporary password. Click here to change it in your Profile.');
+
+        // Simulate the user dismissing the banner / the admin clearing the flag:
+        // remove the persistent session key before the next request.
+        $this->app['session']->forget('temporary_password');
+        $this->app['session']->forget('is_temporary_password');
+
+        // Request 2: same authenticated user, same session, key now removed → banner absent.
         $this->actingAs($receptionist)
             ->get(route('staff.dashboard'))
             ->assertStatus(200)
