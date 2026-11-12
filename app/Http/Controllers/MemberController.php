@@ -7,8 +7,12 @@ use App\Models\FeePayment;
 use App\Models\Member;
 use App\Models\MemberMembership;
 use App\Models\MembershipPlan;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class MemberController extends Controller
@@ -181,6 +185,7 @@ class MemberController extends Controller
     public function show(Member $member)
     {
         $member->load([
+            'user',
             'memberships.membershipPlan',
             'memberships.feePayments',
             'attendances' => fn ($q) => $q->orderByDesc('date')->limit(10),
@@ -474,5 +479,177 @@ class MemberController extends Controller
         return redirect()
             ->route('members.show', $member)
             ->with('success', __('Member ":name" status changed to :status.', ['name' => $member->name, 'status' => $label]));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Create member login account
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function createLogin(Request $request, Member $member)
+    {
+        if ($request->has('password_confirmation')) {
+            $request->validate([
+                'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            ]);
+        } else {
+            $request->validate([
+                'password' => ['nullable', 'string', 'min:8'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($request, $member) {
+            $lockedMember = Member::where('id', $member->id)->lockForUpdate()->first();
+
+            if (! empty($lockedMember->user_id)) {
+                return redirect()
+                    ->route('members.show', $member)
+                    ->with('error', __('A login account already exists for this member.'));
+            }
+
+            $plainPassword = $request->filled('password')
+                ? (string) $request->input('password')
+                : Str::random(12);
+
+            $syntheticEmail = strtolower($lockedMember->code) . '@member.warmup.local';
+
+            $user = User::where('email', $syntheticEmail)->first();
+
+            if ($user) {
+                $user->update([
+                    'name'      => $lockedMember->name,
+                    'password'  => Hash::make($plainPassword),
+                    'role'      => 'member',
+                    'is_active' => true,
+                ]);
+            } else {
+                $user = User::create([
+                    'name'      => $lockedMember->name,
+                    'email'     => $syntheticEmail,
+                    'password'  => Hash::make($plainPassword),
+                    'role'      => 'member',
+                    'is_active' => true,
+                ]);
+            }
+
+            $lockedMember->update(['user_id' => $user->id]);
+
+            ActivityLog::create([
+                'user_id'      => auth()->id(),
+                'action'       => 'Member Login Account Created',
+                'description'  => "Member login account created for member {$lockedMember->name} ({$lockedMember->code}) with portal email {$syntheticEmail}.",
+                'subject_type' => Member::class,
+                'subject_id'   => $lockedMember->id,
+                'ip_address'   => request()->ip(),
+                'user_agent'   => request()->userAgent(),
+            ]);
+
+            session()->flash('generated_password', $plainPassword);
+
+            return redirect()
+                ->route('members.show', $member)
+                ->with('success', __('Member login account created successfully.'));
+        });
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Reset member login password
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function resetPassword(Request $request, Member $member)
+    {
+        if (empty($member->user_id)) {
+            return redirect()
+                ->route('members.show', $member)
+                ->with('error', __('This member does not have a linked login account.'));
+        }
+
+        if ($request->has('password_confirmation')) {
+            $request->validate([
+                'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+            ]);
+        } else {
+            $request->validate([
+                'password' => ['nullable', 'string', 'min:8'],
+            ]);
+        }
+
+        $plainPassword = $request->filled('password')
+            ? (string) $request->input('password')
+            : Str::random(12);
+
+        $user = User::find($member->user_id);
+        if ($user) {
+            $user->update([
+                'password' => Hash::make($plainPassword),
+            ]);
+        }
+
+        ActivityLog::create([
+            'user_id'      => auth()->id(),
+            'action'       => 'Member Login Password Reset',
+            'description'  => "Member login password reset for member {$member->name} ({$member->code}).",
+            'subject_type' => Member::class,
+            'subject_id'   => $member->id,
+            'ip_address'   => request()->ip(),
+            'user_agent'   => request()->userAgent(),
+        ]);
+
+        session()->flash('generated_password', $plainPassword);
+
+        return redirect()
+            ->route('members.show', $member)
+            ->with('success', __('Member password reset successfully.'));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Unlink member login account
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function unlinkLogin(Member $member)
+    {
+        if (! empty($member->user_id)) {
+            $userId = $member->user_id;
+            User::where('id', $userId)->update(['is_active' => false]);
+            $member->update(['user_id' => null]);
+
+            ActivityLog::create([
+                'user_id'      => auth()->id(),
+                'action'       => 'Member Login Account Unlinked',
+                'description'  => "Member login account unlinked and deactivated for {$member->name} ({$member->code}).",
+                'subject_type' => Member::class,
+                'subject_id'   => $member->id,
+                'ip_address'   => request()->ip(),
+                'user_agent'   => request()->userAgent(),
+            ]);
+        }
+
+        return redirect()
+            ->route('members.show', $member)
+            ->with('success', __('Member login account unlinked and deactivated successfully.'));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Reactivate member login account
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public function reactivateLogin(Member $member)
+    {
+        if (! empty($member->user_id)) {
+            User::where('id', $member->user_id)->update(['is_active' => true]);
+
+            ActivityLog::create([
+                'user_id'      => auth()->id(),
+                'action'       => 'Member Login Account Reactivated',
+                'description'  => "Member login account reactivated for {$member->name} ({$member->code}).",
+                'subject_type' => Member::class,
+                'subject_id'   => $member->id,
+                'ip_address'   => request()->ip(),
+                'user_agent'   => request()->userAgent(),
+            ]);
+        }
+
+        return redirect()
+            ->route('members.show', $member)
+            ->with('success', __('Member login account reactivated successfully.'));
     }
 }

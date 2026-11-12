@@ -35,6 +35,40 @@
         </div>
     </div>
 
+    {{-- One-time generated/reset password banner (admin only, session flash) --}}
+    @if(session('generated_password') && auth()->user()?->role === 'admin')
+    <div id="password-banner" class="rounded-2xl border p-5 flex items-start gap-4"
+         style="background-color:#F0FDF4; border-color:#86EFAC;">
+        <div class="flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center"
+             style="background-color:#22C55E;">
+            <i data-lucide="key" class="w-4 h-4 text-white"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+            <p class="text-sm font-semibold mb-1" style="color:#15803D;">
+                {{ __('Member Portal Password — Copy Now') }}
+            </p>
+            <p class="text-xs mb-3" style="color:#166534;">
+                {{ __('This password will not be shown again. Copy it and share it with the member securely.') }}
+            </p>
+            <div class="flex items-center gap-2 flex-wrap">
+                <code id="gen-password"
+                      class="px-3 py-1.5 rounded-lg font-mono text-sm font-bold tracking-widest select-all"
+                      style="background-color:#DCFCE7; color:#15803D; border:1px solid #86EFAC;">{{ session('generated_password') }}</code>
+                <button type="button"
+                        onclick="navigator.clipboard.writeText(document.getElementById('gen-password').innerText).then(()=>{this.textContent='Copied!';setTimeout(()=>{this.textContent='Copy'},2000)})"
+                        class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors"
+                        style="background:#fff; border-color:#86EFAC; color:#15803D;">
+                    Copy
+                </button>
+            </div>
+        </div>
+        <button type="button" onclick="document.getElementById('password-banner').remove()"
+                class="flex-shrink-0 text-green-400 hover:text-green-600">
+            <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+    </div>
+    @endif
+
     {{-- Main Grid --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
@@ -147,6 +181,125 @@
                 </div>
                 @endif
             </div>
+
+            {{-- Member Portal Account Card (Admin Only) --}}
+            @if(auth()->user()?->role === 'admin')
+            @php
+                $portalUser = $member->user;
+                $hasAccount  = ! is_null($portalUser);
+                $isActive    = $hasAccount && $portalUser->is_active;
+            @endphp
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden" id="member-portal-card">
+                <div class="px-6 py-4 border-b border-gray-100 flex items-center gap-2" style="background-color:#F8FAFC;">
+                    <i data-lucide="shield" class="w-5 h-5" style="color:#22C55E;"></i>
+                    <h3 class="text-base font-semibold" style="color:#111827;">{{ __('Member Portal Account') }}</h3>
+                </div>
+                <div class="p-6 space-y-4">
+
+                    {{-- Status badge --}}
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-medium" style="color:#6B7280;">{{ __('Status') }}</span>
+                        @if(! $hasAccount)
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider"
+                                  style="background-color:#F3F4F6; color:#6B7280;">{{ __('No Account') }}</span>
+                        @elseif($isActive)
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider"
+                                  style="background-color:#DCFCE7; color:#15803D;">{{ __('Active') }}</span>
+                        @else
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider"
+                                  style="background-color:#FEE2E2; color:#DC2626;">{{ __('Inactive') }}</span>
+                        @endif
+                    </div>
+
+                    {{-- Login ID (member code) --}}
+                    @if($hasAccount)
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-medium" style="color:#6B7280;">{{ __('Login ID') }}</span>
+                        <code class="text-xs font-mono px-2 py-1 rounded" style="background-color:#F3F4F6; color:#374151;">
+                            {{ $member->code }}
+                        </code>
+                    </div>
+                    @endif
+
+                    <div class="border-t border-gray-100 pt-4 space-y-2">
+
+                        {{-- CREATE: shown only when no account exists --}}
+                        @if(! $hasAccount)
+                        <form action="{{ route('members.create-login', $member) }}" method="POST" class="space-y-3">
+                            @csrf
+                            <div>
+                                <label class="block text-xs font-medium mb-1" style="color:#374151;">
+                                    {{ __('Password') }}
+                                    <span class="font-normal" style="color:#9CA3AF;">{{ __('(leave blank to generate)') }}</span>
+                                </label>
+                                <input type="password" name="password" autocomplete="new-password"
+                                       placeholder="{{ __('Min 8 characters') }}"
+                                       class="w-full px-3 py-2 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white"
+                                       style="color:#374151;">
+                            </div>
+                            <button type="submit"
+                                    class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white rounded-xl shadow-sm transition-all active:scale-95"
+                                    style="background-color:#22C55E;">
+                                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                                {{ __('Create Login Account') }}
+                            </button>
+                        </form>
+                        @endif
+
+                        {{-- RESET PASSWORD: shown when account exists (active or inactive) --}}
+                        @if($hasAccount)
+                        <form action="{{ route('members.reset-password', $member) }}" method="POST" class="space-y-3">
+                            @csrf
+                            <div>
+                                <label class="block text-xs font-medium mb-1" style="color:#374151;">
+                                    {{ __('New Password') }}
+                                    <span class="font-normal" style="color:#9CA3AF;">{{ __('(leave blank to generate)') }}</span>
+                                </label>
+                                <input type="password" name="password" autocomplete="new-password"
+                                       placeholder="{{ __('Min 8 characters') }}"
+                                       class="w-full px-3 py-2 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white"
+                                       style="color:#374151;">
+                            </div>
+                            <button type="submit"
+                                    class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold rounded-xl border-2 transition-colors"
+                                    style="color:#374151; border-color:#D1D5DB; background:#fff;">
+                                <i data-lucide="key" class="w-4 h-4"></i>
+                                {{ __('Reset Password') }}
+                            </button>
+                        </form>
+                        @endif
+
+                        {{-- REACTIVATE: shown only when account exists but inactive --}}
+                        @if($hasAccount && ! $isActive)
+                        <form action="{{ route('members.reactivate-login', $member) }}" method="POST">
+                            @csrf
+                            <button type="submit"
+                                    class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold rounded-xl transition-colors"
+                                    style="background-color:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;">
+                                <i data-lucide="play-circle" class="w-4 h-4"></i>
+                                {{ __('Reactivate Login') }}
+                            </button>
+                        </form>
+                        @endif
+
+                        {{-- UNLINK: shown when account exists (active or inactive) --}}
+                        @if($hasAccount)
+                        <form action="{{ route('members.unlink-login', $member) }}" method="POST"
+                              onsubmit="return confirm('{{ __('Unlink and deactivate the member portal account? The user record will not be deleted.') }}')">
+                            @csrf
+                            <button type="submit"
+                                    class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold rounded-xl transition-colors"
+                                    style="background-color:#FEF2F2; color:#DC2626; border:1px solid #FECACA;">
+                                <i data-lucide="unlink" class="w-4 h-4"></i>
+                                {{ __('Unlink & Deactivate') }}
+                            </button>
+                        </form>
+                        @endif
+
+                    </div>
+                </div>
+            </div>
+            @endif
 
         </div>
 
