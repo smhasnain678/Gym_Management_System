@@ -79,17 +79,48 @@ Route::middleware('auth')->group(function () {
     // -------------------------------------------------------------------------
     // Role-specific Portals & Dashboards
     // -------------------------------------------------------------------------
-    Route::middleware('role:trainer')->get('/trainer/dashboard', function () {
-        return view('trainer.dashboard');
-    })->name('trainer.dashboard');
+    Route::middleware('role:trainer')->get('/trainer/dashboard', [DashboardController::class, 'trainer'])->name('trainer.dashboard');
+    Route::middleware('role:receptionist')->get('/staff/dashboard', [DashboardController::class, 'staff'])->name('staff.dashboard');
+    Route::middleware('role:member')->get('/member/dashboard', [DashboardController::class, 'member'])->name('member.dashboard');
 
-    Route::middleware('role:receptionist')->get('/staff/dashboard', function () {
-        return view('staff.dashboard');
-    })->name('staff.dashboard');
+    // -------------------------------------------------------------------------
+    // Permission-Gated Operational Routes (Members, Attendance, Fees, Search)
+    // -------------------------------------------------------------------------
 
-    Route::middleware('role:member')->get('/member/dashboard', function () {
-        return view('member.dashboard');
-    })->name('member.dashboard');
+    // Global Search API (Staff with members.view or Admin; blocked for Members)
+    Route::get('/api/search', [App\Http\Controllers\SearchController::class, 'index'])->middleware('permission:members.view')->name('api.search');
+
+    // Members Management
+    Route::get('members',                       [MemberController::class, 'index'])->middleware('permission:members.view')->name('members.index');
+    Route::get('members/create',                [MemberController::class, 'create'])->middleware('permission:members.create')->name('members.create');
+    Route::post('members',                      [MemberController::class, 'store'])->middleware('permission:members.create')->name('members.store');
+    Route::get('members/{member}',              [MemberController::class, 'show'])->middleware('permission:members.view')->name('members.show');
+    Route::get('members/{member}/edit',         [MemberController::class, 'edit'])->middleware('permission:members.edit')->name('members.edit');
+    Route::put('members/{member}',              [MemberController::class, 'update'])->middleware('permission:members.edit')->name('members.update');
+    Route::patch('members/{member}',            [MemberController::class, 'update'])->middleware('permission:members.edit');
+    Route::delete('members/{member}',           [MemberController::class, 'destroy'])->middleware('role:admin')->name('members.destroy');
+
+    Route::post('members/{member}/assign-membership',  [MemberController::class, 'assignMembership'])->middleware('permission:members.edit')->name('members.assign-membership');
+    Route::post('members/{member}/renew-membership',   [MemberController::class, 'renewMembership'])->middleware('permission:members.edit')->name('members.renew-membership');
+    Route::post('members/{member}/record-payment',     [MemberController::class, 'recordPayment'])->middleware('permission:fees.collect')->name('members.record-payment');
+    Route::patch('members/{member}/toggle-status',     [MemberController::class, 'toggleStatus'])->middleware('role:admin')->name('members.toggle-status');
+    Route::post('members/{member}/create-login',       [MemberController::class, 'createLogin'])->middleware('role:admin')->name('members.create-login');
+    Route::post('members/{member}/reset-password',     [MemberController::class, 'resetPassword'])->middleware('role:admin')->name('members.reset-password');
+    Route::post('members/{member}/unlink-login',       [MemberController::class, 'unlinkLogin'])->middleware('role:admin')->name('members.unlink-login');
+    Route::post('members/{member}/reactivate-login',   [MemberController::class, 'reactivateLogin'])->middleware('role:admin')->name('members.reactivate-login');
+
+    // Attendance Management
+    Route::get('attendances',                          [App\Http\Controllers\AttendanceController::class, 'index'])->middleware('permission:attendance.view')->name('attendances.index');
+    Route::post('attendances',                         [App\Http\Controllers\AttendanceController::class, 'store'])->middleware('permission:attendance.add')->name('attendances.store');
+    Route::put('attendances/{attendance}',             [App\Http\Controllers\AttendanceController::class, 'update'])->middleware('permission:attendance.add')->name('attendances.update');
+    Route::patch('attendances/{attendance}',            [App\Http\Controllers\AttendanceController::class, 'update'])->middleware('permission:attendance.add');
+    Route::patch('attendances/{attendance}/checkout',   [App\Http\Controllers\AttendanceController::class, 'checkout'])->middleware('permission:attendance.add')->name('attendances.checkout');
+
+    // Fee Management
+    Route::get('/fees',                      [FeeController::class, 'index'])->middleware('permission:fees.view')->name('fees.index');
+    Route::get('/fees/history',              [FeeController::class, 'history'])->middleware('permission:fees.view')->name('fees.history');
+    Route::post('/fees/pay',                 [FeeController::class, 'pay'])->middleware('permission:fees.collect')->name('fees.pay');
+    Route::get('/fees/receipt/{payment}',    [FeeController::class, 'receipt'])->name('fees.receipt');
 
     // -------------------------------------------------------------------------
     // Admin-Only Routes (Role: admin) — Deny-by-Default
@@ -108,33 +139,9 @@ Route::middleware('auth')->group(function () {
         Route::patch('membership-plans/{membershipPlan}/toggle-status', [MembershipPlanController::class, 'toggleStatus'])
              ->name('membership-plans.toggle-status');
 
-        // Members Management
-        Route::resource('members', MemberController::class);
-        Route::post('members/{member}/assign-membership',  [MemberController::class, 'assignMembership'])->name('members.assign-membership');
-        Route::post('members/{member}/renew-membership',   [MemberController::class, 'renewMembership'])->name('members.renew-membership');
-        Route::post('members/{member}/record-payment',     [MemberController::class, 'recordPayment'])->name('members.record-payment');
-        Route::patch('members/{member}/toggle-status',     [MemberController::class, 'toggleStatus'])->name('members.toggle-status');
-        Route::post('members/{member}/create-login',       [MemberController::class, 'createLogin'])->name('members.create-login');
-        Route::post('members/{member}/reset-password',     [MemberController::class, 'resetPassword'])->name('members.reset-password');
-        Route::post('members/{member}/unlink-login',       [MemberController::class, 'unlinkLogin'])->name('members.unlink-login');
-        Route::post('members/{member}/reactivate-login',   [MemberController::class, 'reactivateLogin'])->name('members.reactivate-login');
-
         // Trainers Management
         Route::resource('trainers', TrainerController::class);
         Route::patch('trainers/{trainer}/toggle-status', [TrainerController::class, 'toggleStatus'])->name('trainers.toggle-status');
-
-        // Attendance Management
-        Route::resource('attendances', App\Http\Controllers\AttendanceController::class)->only(['index', 'store', 'update']);
-        Route::patch('attendances/{attendance}/checkout', [App\Http\Controllers\AttendanceController::class, 'checkout'])->name('attendances.checkout');
-
-        // Fee Management
-        Route::get('/fees',                      [FeeController::class, 'index'])->name('fees.index');
-        Route::get('/fees/history',              [FeeController::class, 'history'])->name('fees.history');
-        Route::post('/fees/pay',                 [FeeController::class, 'pay'])->name('fees.pay');
-        Route::get('/fees/receipt/{payment}',    [FeeController::class, 'receipt'])->name('fees.receipt');
-
-        // Global Search API
-        Route::get('/api/search', [App\Http\Controllers\SearchController::class, 'index'])->name('api.search');
 
         // Activity Logs
         Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');

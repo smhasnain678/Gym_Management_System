@@ -175,6 +175,22 @@ class FeeController extends Controller
 
     public function receipt(FeePayment $payment)
     {
+        $user = auth()->user();
+
+        if ($user->isMember()) {
+            if ($payment->member_id !== $user->member?->id) {
+                abort(403, 'Unauthorized action.');
+            }
+        } elseif ($user->isTrainer()) {
+            if ($payment->member?->trainer_id !== $user->trainer?->id) {
+                abort(403, 'Unauthorized action.');
+            }
+        } else {
+            if (! $user->hasPermission('fees.view')) {
+                abort(403, 'Unauthorized action.');
+            }
+        }
+
         $payment->load(['member', 'memberMembership.membershipPlan']);
         $gymSettings = GymSetting::first();
 

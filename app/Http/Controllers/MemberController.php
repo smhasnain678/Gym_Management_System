@@ -7,6 +7,7 @@ use App\Models\FeePayment;
 use App\Models\Member;
 use App\Models\MemberMembership;
 use App\Models\MembershipPlan;
+use App\Models\Trainer;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -23,11 +24,19 @@ class MemberController extends Controller
 
     public function index(Request $request)
     {
+        $user = auth()->user();
+
         $query = Member::with(['memberships' => function ($q) {
             $q->with('membershipPlan')
               ->orderByDesc('start_date')
               ->limit(1);
         }]);
+
+        // Trainer scoping: only show assigned members
+        if ($user && $user->isTrainer()) {
+            $trainerId = $user->trainer?->id;
+            $query->where('trainer_id', $trainerId);
+        }
 
         // Search
         if ($request->filled('search')) {
@@ -51,8 +60,12 @@ class MemberController extends Controller
 
         $members = $query->orderBy('name')->paginate(15)->withQueryString();
 
-        $totalMembers  = Member::count();
-        $activeMembers = Member::where('status', 'active')->count();
+        $totalMembers  = ($user && $user->isTrainer())
+            ? Member::where('trainer_id', $user->trainer?->id)->count()
+            : Member::count();
+        $activeMembers = ($user && $user->isTrainer())
+            ? Member::where('trainer_id', $user->trainer?->id)->where('status', 'active')->count()
+            : Member::where('status', 'active')->count();
 
         return view('members.index', compact('members', 'totalMembers', 'activeMembers'));
     }
@@ -63,12 +76,18 @@ class MemberController extends Controller
 
     public function create()
     {
+        $user = auth()->user();
+        if ($user && ($user->isTrainer() || $user->isMember())) {
+            abort(403, 'Unauthorized action.');
+        }
+
         $plans = MembershipPlan::where('is_active', true)
                                ->orderBy('sort_order')
                                ->orderBy('name')
                                ->get();
+        $trainers = Trainer::where('is_active', true)->orderBy('name')->get();
 
-        return view('members.create', compact('plans'));
+        return view('members.create', compact('plans', 'trainers'));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -77,7 +96,13 @@ class MemberController extends Controller
 
     public function store(Request $request)
     {
+        $user = auth()->user();
+        if ($user && ($user->isTrainer() || $user->isMember())) {
+            abort(403, 'Unauthorized action.');
+        }
+
         $validated = $request->validate([
+            'trainer_id'              => 'nullable|exists:trainers,id',
             'name'                    => 'required|string|max:100',
             'email'                   => ['nullable', 'email', 'max:150', Rule::unique('members', 'email')->whereNull('deleted_at')],
             'phone'                   => 'required|string|max:20',
@@ -111,6 +136,7 @@ class MemberController extends Controller
         }
 
         $member = Member::create([
+            'trainer_id'              => $validated['trainer_id'] ?? null,
             'code'                    => app(\App\Services\MemberCodeService::class)->next(),
             'name'                    => $validated['name'],
             'email'                   => $validated['email'] ?? null,
@@ -184,8 +210,25 @@ class MemberController extends Controller
 
     public function show(Member $member)
     {
+        $user = auth()->user();
+
+        // Trainer scoping: only assigned members
+        if ($user && $user->isTrainer()) {
+            if ($member->trainer_id !== $user->trainer?->id) {
+                abort(403, 'Unauthorized action.');
+            }
+        }
+
+        // Member scoping: only own profile
+        if ($user && $user->isMember()) {
+            if ($member->user_id !== $user->id) {
+                abort(403, 'Unauthorized action.');
+            }
+        }
+
         $member->load([
             'user',
+            'trainer',
             'memberships.membershipPlan',
             'memberships.feePayments',
             'attendances' => fn ($q) => $q->orderByDesc('date')->limit(10),
@@ -209,7 +252,14 @@ class MemberController extends Controller
 
     public function edit(Member $member)
     {
-        return view('members.edit', compact('member'));
+        $user = auth()->user();
+        if ($user && ($user->isTrainer() || $user->isMember())) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $trainers = Trainer::where('is_active', true)->orderBy('name')->get();
+
+        return view('members.edit', compact('member', 'trainers'));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -218,7 +268,13 @@ class MemberController extends Controller
 
     public function update(Request $request, Member $member)
     {
+        $user = auth()->user();
+        if ($user && ($user->isTrainer() || $user->isMember())) {
+            abort(403, 'Unauthorized action.');
+        }
+
         $validated = $request->validate([
+            'trainer_id'              => 'nullable|exists:trainers,id',
             'name'                    => 'required|string|max:100',
             'email'                   => ['nullable', 'email', 'max:150', Rule::unique('members', 'email')->ignore($member->id)->whereNull('deleted_at')],
             'phone'                   => 'required|string|max:20',
@@ -238,6 +294,10 @@ class MemberController extends Controller
             'email.unique'         => 'A member with this email already exists.',
             'date_of_birth.before' => 'Date of birth must be in the past.',
         ]);
+
+        if ($request->has('trainer_id')) {
+            $validated['trainer_id'] = $request->filled('trainer_id') ? $request->input('trainer_id') : null;
+        }
 
         if ($request->hasFile('profile_photo')) {
             if ($member->profile_photo && \Illuminate\Support\Facades\Storage::disk('public')->exists($member->profile_photo)) {
@@ -270,6 +330,9 @@ class MemberController extends Controller
 
     public function destroy(Member $member)
     {
+        if (! auth()->user()->isAdmin()) {
+            abort(403, 'Unauthorized action.');
+        }
         // fee_payments cascade from member_memberships cascade from member,
         // so soft-deleting the member is safe — historical data is preserved.
         $name = $member->name;

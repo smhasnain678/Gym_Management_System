@@ -83,51 +83,75 @@
 
 
         <!-- Navigation -->
+        @php
+            $currentUser = auth()->user();
+            $dashboardUrl = match($currentUser?->role) {
+                'trainer'      => route('trainer.dashboard'),
+                'receptionist' => route('staff.dashboard'),
+                'member'       => route('member.dashboard'),
+                default        => route('dashboard'),
+            };
+            $isDashboardActive = request()->routeIs('dashboard')
+                || request()->routeIs('trainer.dashboard')
+                || request()->routeIs('staff.dashboard')
+                || request()->routeIs('member.dashboard');
+        @endphp
         <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1 sidebar-scrollbar">
             <p class="px-3 mb-2 text-xs font-semibold uppercase tracking-widest" style="color: #64748B;">{{ __('Main Menu') }}</p>
 
-            <a href="{{ route('dashboard') }}"
+            <a href="{{ $dashboardUrl }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium group
-                      {{ request()->routeIs('dashboard') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
+                      {{ $isDashboardActive ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
                 <i data-lucide="layout-dashboard" class="w-4.5 h-4.5 flex-shrink-0"></i>
                 {{ __('Dashboard') }}
             </a>
 
+            @if($currentUser?->isAdmin())
             <a href="{{ route('membership-plans.index') }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
                       {{ request()->routeIs('membership-plans.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
                 <i data-lucide="layers" class="w-4.5 h-4.5 flex-shrink-0"></i>
                 {{ __('Membership Plans') }}
             </a>
+            @endif
 
+            @if($currentUser?->hasPermission('members.view'))
             <a href="{{ route('members.index') }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
                       {{ request()->routeIs('members.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
                 <i data-lucide="users" class="w-4.5 h-4.5 flex-shrink-0"></i>
                 {{ __('Members') }}
             </a>
+            @endif
 
+            @if($currentUser?->isAdmin())
             <a href="{{ route('trainers.index') }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
                       {{ request()->routeIs('trainers.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
                 <i data-lucide="dumbbell" class="w-4.5 h-4.5 flex-shrink-0"></i>
                 {{ __('Trainers') }}
             </a>
+            @endif
 
+            @if($currentUser?->hasPermission('attendance.view'))
             <a href="{{ route('attendances.index') }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
                       {{ request()->routeIs('attendances.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
                 <i data-lucide="calendar-check" class="w-4.5 h-4.5 flex-shrink-0"></i>
                 {{ __('Attendance') }}
             </a>
+            @endif
 
+            @if($currentUser?->hasPermission('fees.view'))
             <a href="{{ route('fees.index') }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
                       {{ request()->routeIs('fees.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
                 <i data-lucide="credit-card" class="w-4.5 h-4.5 flex-shrink-0"></i>
                 {{ __('Fee Management') }}
             </a>
+            @endif
 
+            @if($currentUser?->isAdmin())
             <a href="{{ route('expenses.index') }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
                       {{ request()->routeIs('expenses.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
@@ -141,6 +165,7 @@
                 <i data-lucide="bar-chart-2" class="w-4.5 h-4.5 flex-shrink-0"></i>
                 {{ __('Reports') }}
             </a>
+            @endif
 
             <div class="pt-3 mt-3 border-t border-slate-700">
                 <p class="px-3 mb-2 text-xs font-semibold uppercase tracking-widest" style="color: #64748B;">{{ __('Account') }}</p>
@@ -152,14 +177,13 @@
                     {{ __('Profile') }}
                 </a>
 
-                @if(auth()->user()->isAdmin())
+                @if($currentUser?->isAdmin())
                 <a href="{{ route('users.index') }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
                           {{ request()->routeIs('users.*') ? 'sidebar-link-active' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
                     <i data-lucide="user-cog" class="w-4.5 h-4.5 flex-shrink-0"></i>
                     {{ __('Users') }}
                 </a>
-                @endif
 
                 <a href="{{ route('settings.index') }}"
                    class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
@@ -174,6 +198,7 @@
                     <i data-lucide="list" class="w-4.5 h-4.5 flex-shrink-0"></i>
                     {{ __('Activity Logs') }}
                 </a>
+                @endif
             </div>
         </nav>
 
@@ -186,7 +211,7 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-medium text-white truncate">{{ auth()->user()->name }}</p>
-                    <p class="text-xs truncate" style="color: #64748B;">{{ __('Gym Owner') }}</p>
+                    <p class="text-xs truncate" style="color: #64748B;">{{ auth()->user()->isAdmin() ? __('Gym Owner') : ucfirst(auth()->user()->role) }}</p>
                 </div>
             </div>
             <form action="{{ route('logout') }}" method="POST">
@@ -216,6 +241,7 @@
             </div>
 
             <!-- Global Search -->
+            @if(! auth()->user()?->isMember())
             <div class="hidden md:flex items-center gap-2 mx-4 flex-1 max-w-xs relative" id="global-search-container">
                 <div class="relative w-full">
                     <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style="color: #9CA3AF;"></i>
@@ -232,6 +258,7 @@
                     <!-- Results will be injected here -->
                 </div>
             </div>
+            @endif
 
             <!-- Right side -->
             <div class="flex items-center gap-3">
@@ -252,6 +279,26 @@
 
         <!-- PAGE CONTENT -->
         <main class="flex-1 overflow-y-auto p-6">
+            {{-- Dismissible Temporary Password Banner (PRD 2B) --}}
+            @if(session('temporary_password') || session('is_temporary_password') || (auth()->check() && (auth()->user()->is_temporary_password ?? false)))
+                <div id="temp-password-banner" class="mb-6 flex items-center justify-between gap-4 p-4 rounded-2xl border shadow-sm"
+                     style="background-color: #FEF3C7; border-color: #FCD34D; color: #92400E;" role="alert">
+                    <div class="flex items-center gap-3">
+                        <i data-lucide="key" class="w-5 h-5 flex-shrink-0" style="color: #D97706;"></i>
+                        <p class="text-sm font-medium">
+                            {{ __('You are using a temporary password. Click here to change it in your Profile.') }}
+                            <a href="{{ route('profile.edit') }}" class="underline font-semibold ml-1 hover:opacity-80">
+                                {{ __('Change Password') }}
+                            </a>
+                        </p>
+                    </div>
+                    <button type="button" onclick="document.getElementById('temp-password-banner').remove()"
+                            class="text-amber-700 hover:text-amber-900 p-1 rounded-lg transition-colors">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            @endif
+
             @if(session('success'))
                 <div class="flash-message mb-4 flex items-center gap-3 p-4 rounded-2xl text-sm font-medium"
                      style="background-color: #DCFCE7; color: #15803D; transition: opacity 0.5s ease, transform 0.5s ease;">

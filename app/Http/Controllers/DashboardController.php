@@ -90,4 +90,147 @@ class DashboardController extends Controller
             'membershipStats'
         ));
     }
+
+    /**
+     * Show the Trainer portal dashboard with assigned member metrics.
+     */
+    public function trainer()
+    {
+        $trainer = auth()->user()->trainer;
+        $trainerId = $trainer?->id;
+
+        $assignedMembersCount = $trainerId ? Member::where('trainer_id', $trainerId)->count() : 0;
+        $assignedActiveCount  = $trainerId ? Member::where('trainer_id', $trainerId)->where('status', 'active')->count() : 0;
+
+        $todaysCheckins = $trainerId
+            ? Attendance::whereHas('member', fn ($q) => $q->where('trainer_id', $trainerId))
+                ->whereDate('date', today())
+                ->where('status', 'present')
+                ->count()
+            : 0;
+
+        $expiringSoonCount = $trainerId
+            ? MemberMembership::whereHas('member', fn ($q) => $q->where('trainer_id', $trainerId))
+                ->whereIn('status', ['active', 'expiring_soon'])
+                ->whereBetween('end_date', [today(), today()->addDays(7)])
+                ->count()
+            : 0;
+
+        $assignedMembers = $trainerId
+            ? Member::where('trainer_id', $trainerId)
+                ->with(['memberships' => fn ($q) => $q->whereIn('status', ['active', 'expiring_soon'])->latest('start_date')])
+                ->take(10)
+                ->get()
+            : collect();
+
+        return view('trainer.dashboard', compact(
+            'trainer',
+            'assignedMembersCount',
+            'assignedActiveCount',
+            'todaysCheckins',
+            'expiringSoonCount',
+            'assignedMembers'
+        ));
+    }
+
+    /**
+     * Show the Receptionist portal dashboard with desk operational metrics.
+     * Strictly NO revenue, expense, or net profit figures.
+     */
+    public function staff()
+    {
+        $todaysCheckins = Attendance::whereDate('date', today())->where('status', 'present')->count();
+        $activeMembers   = Member::where('status', 'active')->count();
+
+        $pendingFeesCount = MemberMembership::whereIn('status', ['active', 'expiring_soon'])
+            ->where('remaining_amount', '>', 0)
+            ->count();
+
+        $recentMembers = Member::latest()->take(5)->get();
+        $recentCheckins = Attendance::with('member')
+            ->whereDate('date', today())
+            ->where('status', 'present')
+            ->latest()
+            ->take(8)
+            ->get();
+
+        return view('staff.dashboard', compact(
+            'todaysCheckins',
+            'activeMembers',
+            'pendingFeesCount',
+            'recentMembers',
+            'recentCheckins'
+        ));
+    }
+
+    /**
+     * Show the Member self-service portal dashboard.
+     * Read-only, own records only.
+     */
+    public function member()
+    {
+        $member = auth()->user()->member;
+
+        if (! $member) {
+            $activeMembership = null;
+            $daysRemaining = 0;
+            $dueBalance = 0;
+            $attendances = collect();
+            $monthCheckins = 0;
+            $payments = collect();
+
+            return view('member.dashboard', compact(
+                'member',
+                'activeMembership',
+                'daysRemaining',
+                'dueBalance',
+                'attendances',
+                'monthCheckins',
+                'payments'
+            ));
+        }
+
+        $activeMembership = $member->memberships()
+            ->with('membershipPlan')
+            ->whereIn('status', ['active', 'expiring_soon'])
+            ->latest('start_date')
+            ->first();
+
+        $daysRemaining = 0;
+        if ($activeMembership && $activeMembership->end_date) {
+            $daysRemaining = max(0, (int) now()->startOfDay()->diffInDays($activeMembership->end_date->copy()->startOfDay(), false));
+        }
+
+        $dueBalance = (float) $member->memberships()
+            ->whereIn('status', ['active', 'expiring_soon'])
+            ->sum('remaining_amount');
+
+        $attendances = $member->attendances()
+            ->orderByDesc('date')
+            ->take(10)
+            ->get();
+
+        $monthCheckins = $member->attendances()
+            ->whereMonth('date', now()->month)
+            ->whereYear('date', now()->year)
+            ->where('status', 'present')
+            ->count();
+
+        $payments = $member->feePayments()
+            ->with('memberMembership.membershipPlan')
+            ->orderByDesc('payment_date')
+            ->orderByDesc('id')
+            ->take(10)
+            ->get();
+
+        return view('member.dashboard', compact(
+            'member',
+            'activeMembership',
+            'daysRemaining',
+            'dueBalance',
+            'attendances',
+            'monthCheckins',
+            'payments'
+        ));
+    }
 }

@@ -14,6 +14,13 @@ class SearchController extends Controller
      */
     public function index(Request $request)
     {
+        $user = auth()->user();
+
+        // Global search is forbidden for members
+        if ($user && $user->isMember()) {
+            abort(403, 'Unauthorized action.');
+        }
+
         $query = $request->get('q', '');
         
         if (empty(trim($query))) {
@@ -24,11 +31,17 @@ class SearchController extends Controller
             ]);
         }
 
-        // Search Members (by name, phone, or id)
-        $members = Member::where('name', 'like', "%{$query}%")
-            ->orWhere('phone', 'like', "%{$query}%")
-            ->orWhere('id', 'like', "%{$query}%")
-            ->select('id', 'name', 'phone', 'status', 'profile_photo')
+        // Search Members (scoped for Trainer)
+        $memberQuery = Member::query();
+        if ($user && $user->isTrainer()) {
+            $memberQuery->where('trainer_id', $user->trainer?->id);
+        }
+        $memberQuery->where(function ($q) use ($query) {
+            $q->where('name', 'like', "%{$query}%")
+              ->orWhere('phone', 'like', "%{$query}%")
+              ->orWhere('id', 'like', "%{$query}%");
+        });
+        $members = $memberQuery->select('id', 'name', 'phone', 'status', 'profile_photo')
             ->limit(5)
             ->get();
 
