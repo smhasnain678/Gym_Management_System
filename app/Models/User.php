@@ -76,6 +76,11 @@ class User extends Authenticatable
         return $this->role === 'member';
     }
 
+    public function getIsTemporaryPasswordAttribute(): bool
+    {
+        return (bool) ($this->attributes['is_temporary_password'] ?? session('temporary_password', false));
+    }
+
     public function member(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(Member::class);

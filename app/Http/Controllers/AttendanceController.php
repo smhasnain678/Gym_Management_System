@@ -46,6 +46,12 @@ class AttendanceController extends Controller
             }])
             ->where('status', '!=', 'suspended'); // Only show active/expired members, not suspended.
 
+        $user = auth()->user();
+        if ($user && $user->isTrainer()) {
+            $trainerId = $user->trainer?->id;
+            $query->where('trainer_id', $trainerId);
+        }
+
         // Search Members
         if ($request->filled('search')) {
             $search = $request->search;
@@ -60,9 +66,18 @@ class AttendanceController extends Controller
         $members = $query->orderBy('name')->paginate(20)->withQueryString();
 
         // Calculate statistics for the given day
-        $totalMembers = Member::where('status', '!=', 'suspended')->count();
-        $presentCount = Attendance::whereDate('date', $date)->where('status', 'present')->count();
-        $absentCount = Attendance::whereDate('date', $date)->where('status', 'absent')->count();
+        if ($user && $user->isTrainer()) {
+            $trainerId = $user->trainer?->id;
+            $totalMembers = Member::where('trainer_id', $trainerId)->where('status', '!=', 'suspended')->count();
+            $presentCount = Attendance::whereHas('member', fn($q) => $q->where('trainer_id', $trainerId))
+                ->whereDate('date', $date)->where('status', 'present')->count();
+            $absentCount = Attendance::whereHas('member', fn($q) => $q->where('trainer_id', $trainerId))
+                ->whereDate('date', $date)->where('status', 'absent')->count();
+        } else {
+            $totalMembers = Member::where('status', '!=', 'suspended')->count();
+            $presentCount = Attendance::whereDate('date', $date)->where('status', 'present')->count();
+            $absentCount = Attendance::whereDate('date', $date)->where('status', 'absent')->count();
+        }
         $attendancePercentage = $totalMembers > 0 ? round(($presentCount / $totalMembers) * 100) : 0;
 
         return view('attendances.index', compact(
@@ -75,6 +90,7 @@ class AttendanceController extends Controller
      */
     protected function monthlyView(Request $request)
     {
+        $user = auth()->user();
         $month = $request->get('month', now()->format('Y-m'));
 
         try {
@@ -87,6 +103,12 @@ class AttendanceController extends Controller
         $query = Attendance::with('member')
             ->whereMonth('date', $parsedMonth->month)
             ->whereYear('date', $parsedMonth->year);
+
+        // Scoping for Trainer
+        if ($user && $user->isTrainer()) {
+            $trainerId = $user->trainer?->id;
+            $query->whereHas('member', fn ($q) => $q->where('trainer_id', $trainerId));
+        }
 
         // Filter by Status
         if ($request->filled('status') && $request->status !== 'all') {
@@ -122,6 +144,13 @@ class AttendanceController extends Controller
         ]);
 
         $member = Member::findOrFail($validated['member_id']);
+
+        $user = auth()->user();
+        if ($user && $user->isTrainer()) {
+            if ($member->trainer_id !== $user->trainer?->id) {
+                abort(403, 'Unauthorized action.');
+            }
+        }
 
         // Cannot mark attendance for suspended member
         if ($member->status === 'suspended') {
@@ -164,6 +193,13 @@ class AttendanceController extends Controller
      */
     public function update(Request $request, Attendance $attendance)
     {
+        $user = auth()->user();
+        if ($user && $user->isTrainer()) {
+            if ($attendance->member?->trainer_id !== $user->trainer?->id) {
+                abort(403, 'Unauthorized action.');
+            }
+        }
+
         $validated = $request->validate([
             'status'         => ['required', Rule::in(['present', 'absent'])],
             'check_in_time'  => 'nullable|date_format:H:i',
@@ -188,6 +224,13 @@ class AttendanceController extends Controller
      */
     public function checkout(Attendance $attendance)
     {
+        $user = auth()->user();
+        if ($user && $user->isTrainer()) {
+            if ($attendance->member?->trainer_id !== $user->trainer?->id) {
+                abort(403, 'Unauthorized action.');
+            }
+        }
+
         if ($attendance->status !== 'present') {
             return back()->with('error', __('Only present members can be checked out.'));
         }

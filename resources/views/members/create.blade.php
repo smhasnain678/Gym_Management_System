@@ -199,6 +199,24 @@
                     </select>
                     @error('status') <p class="text-xs mt-1" style="color:#DC2626;">{{ $message }}</p> @enderror
                 </div>
+
+                {{-- Assigned Trainer --}}
+                <div class="md:col-span-2">
+                    <label for="trainer_id" class="block text-sm font-medium mb-1.5" style="color:#374151;">
+                        {{ __('Assigned Trainer') }} <span class="font-normal" style="color:#9CA3AF;">{{ __('(optional)') }}</span>
+                    </label>
+                    <select id="trainer_id" name="trainer_id"
+                            class="w-full px-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:border-transparent"
+                            style="color:#374151; --tw-ring-color:#22C55E;">
+                        <option value="">{{ __('No Trainer Assigned') }}</option>
+                        @foreach($trainers ?? [] as $t)
+                            <option value="{{ $t->id }}" {{ old('trainer_id') == $t->id ? 'selected' : '' }}>
+                                {{ $t->name }} ({{ $t->specialization ?? __('Trainer') }})
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('trainer_id') <p class="text-xs mt-1" style="color:#DC2626;">{{ $message }}</p> @enderror
+                </div>
             </div>
         </div>
 
