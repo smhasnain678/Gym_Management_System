@@ -6,7 +6,7 @@
 @section('content')
 <div class="max-w-5xl mx-auto space-y-6">
 
-    @if ($errors->any())
+    
         <div class="bg-red-50 text-red-600 p-4 rounded-xl text-sm font-medium border border-red-100">
             <ul class="list-disc pl-5">
                 @foreach ($errors->all() as $error)
