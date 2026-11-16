@@ -174,5 +174,160 @@
 
     </div>
 
+    {{-- Workout & Diet Previews (PRD 9.4) --}}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        {{-- Active Workout Routine Card --}}
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between" style="background-color: #F8FAFC;">
+                <h3 class="text-base font-semibold text-gray-900 flex items-center gap-2">
+                    <i data-lucide="dumbbell" class="w-5 h-5 text-emerald-500"></i>
+                    {{ __('Active Workout Routine') }}
+                </h3>
+                @if($activeWorkoutPlan)
+                    <a href="{{ route('workout-plans.show', $activeWorkoutPlan) }}"
+                       class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 inline-flex items-center gap-1">
+                        {{ __('View Routine') }} <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </a>
+                @endif
+            </div>
+
+            <div class="p-6">
+                @if($activeWorkoutPlan)
+                    <div class="mb-4">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-base font-bold text-gray-900">{{ $activeWorkoutPlan->plan_name }}</h4>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
+                                {{ $activeWorkoutPlan->fitness_goal }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-1">
+                            {{ __('Started') }} {{ $activeWorkoutPlan->start_date->format('M d, Y') }}
+                            @if($activeWorkoutPlan->end_date)
+                                · {{ __('Target completion') }} {{ $activeWorkoutPlan->end_date->format('M d, Y') }}
+                            @endif
+                        </p>
+                    </div>
+
+                    @if($activeWorkoutPlan->exercises->isEmpty())
+                        <p class="text-xs text-gray-400">{{ __('No exercises listed in this routine yet.') }}</p>
+                    @else
+                        <div class="space-y-2">
+                            @foreach($activeWorkoutPlan->exercises->sortBy('order_index')->take(5) as $ex)
+                            <div class="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-xl text-xs">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[10px]">
+                                        {{ $ex->order_index }}
+                                    </span>
+                                    <span class="font-semibold text-gray-800">{{ $ex->exercise_name }}</span>
+                                    <span class="text-[10px] text-gray-500 px-1.5 py-0.5 bg-gray-200/60 rounded">
+                                        {{ $ex->target_muscle_group }}
+                                    </span>
+                                </div>
+                                <span class="font-medium text-gray-600">
+                                    {{ $ex->sets }} sets × {{ $ex->reps }}
+                                </span>
+                            </div>
+                            @endforeach
+                            @if($activeWorkoutPlan->exercises->count() > 5)
+                            <p class="text-center text-xs text-gray-400 pt-1">
+                                {{ __('+ :count more exercises', ['count' => $activeWorkoutPlan->exercises->count() - 5]) }}
+                            </p>
+                            @endif
+                        </div>
+                    @endif
+                @else
+                    <div class="text-center py-8">
+                        <i data-lucide="dumbbell" class="w-10 h-10 mx-auto text-gray-300 mb-2"></i>
+                        <p class="text-sm font-medium text-gray-600">{{ __('No active workout routine') }}</p>
+                        <p class="text-xs text-gray-400 mt-1">{{ __('Ask your assigned trainer to set up your routine.') }}</p>
+                    </div>
+                @endif
+            </div>
+        </div>
+
+        {{-- Active Diet Schedule Card --}}
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between" style="background-color: #F8FAFC;">
+                <h3 class="text-base font-semibold text-gray-900 flex items-center gap-2">
+                    <i data-lucide="utensils" class="w-5 h-5 text-orange-500"></i>
+                    {{ __('Active Diet Schedule') }}
+                </h3>
+                @if($activeDietPlan)
+                    <a href="{{ route('diet-plans.show', $activeDietPlan) }}"
+                       class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 inline-flex items-center gap-1">
+                        {{ __('View Schedule') }} <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </a>
+                @endif
+            </div>
+
+            <div class="p-6">
+                @if($activeDietPlan)
+                    <div class="mb-4">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-base font-bold text-gray-900">{{ $activeDietPlan->plan_name }}</h4>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-700">
+                                {{ $activeDietPlan->fitness_goal }}
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 text-xs text-gray-500 mt-1.5">
+                            @if($activeDietPlan->target_calories)
+                                <span class="font-semibold text-gray-700">{{ number_format($activeDietPlan->target_calories) }} kcal</span>
+                            @endif
+                            @if($activeDietPlan->protein_grams)
+                                <span>P: {{ $activeDietPlan->protein_grams }}g</span>
+                            @endif
+                            @if($activeDietPlan->carbs_grams)
+                                <span>C: {{ $activeDietPlan->carbs_grams }}g</span>
+                            @endif
+                            @if($activeDietPlan->fat_grams)
+                                <span>F: {{ $activeDietPlan->fat_grams }}g</span>
+                            @endif
+                        </div>
+                    </div>
+
+                    @if($activeDietPlan->meals->isEmpty())
+                        <p class="text-xs text-gray-400">{{ __('No meals configured in this diet schedule yet.') }}</p>
+                    @else
+                        <div class="space-y-2">
+                            @foreach($activeDietPlan->meals->sortBy('order_index')->take(5) as $meal)
+                            <div class="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-xl text-xs">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-semibold text-gray-800">{{ $meal->meal_name }}</span>
+                                        @if($meal->timing)
+                                            <span class="text-[10px] text-gray-400">{{ $meal->timing }}</span>
+                                        @endif
+                                    </div>
+                                    @if($meal->food_items)
+                                        <p class="text-[11px] text-gray-500 truncate max-w-xs mt-0.5">{{ $meal->food_items }}</p>
+                                    @endif
+                                </div>
+                                @if($meal->calories)
+                                    <span class="font-medium text-gray-600 flex-shrink-0">
+                                        {{ $meal->calories }} kcal
+                                    </span>
+                                @endif
+                            </div>
+                            @endforeach
+                            @if($activeDietPlan->meals->count() > 5)
+                            <p class="text-center text-xs text-gray-400 pt-1">
+                                {{ __('+ :count more meals', ['count' => $activeDietPlan->meals->count() - 5]) }}
+                            </p>
+                            @endif
+                        </div>
+                    @endif
+                @else
+                    <div class="text-center py-8">
+                        <i data-lucide="utensils" class="w-10 h-10 mx-auto text-gray-300 mb-2"></i>
+                        <p class="text-sm font-medium text-gray-600">{{ __('No active diet schedule') }}</p>
+                        <p class="text-xs text-gray-400 mt-1">{{ __('Ask your assigned trainer or admin to assign a diet plan.') }}</p>
+                    </div>
+                @endif
+            </div>
+        </div>
+
+    </div>
+
 </div>
 @endsection

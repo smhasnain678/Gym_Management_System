@@ -178,6 +178,8 @@ class DashboardController extends Controller
             $attendances = collect();
             $monthCheckins = 0;
             $payments = collect();
+            $activeWorkoutPlan = null;
+            $activeDietPlan = null;
 
             return view('member.dashboard', compact(
                 'member',
@@ -186,7 +188,9 @@ class DashboardController extends Controller
                 'dueBalance',
                 'attendances',
                 'monthCheckins',
-                'payments'
+                'payments',
+                'activeWorkoutPlan',
+                'activeDietPlan'
             ));
         }
 
@@ -223,6 +227,18 @@ class DashboardController extends Controller
             ->take(10)
             ->get();
 
+        $activeWorkoutPlan = $member->workoutPlans()
+            ->with('exercises')
+            ->where('status', 'active')
+            ->latest('start_date')
+            ->first();
+
+        $activeDietPlan = $member->dietPlans()
+            ->with('meals')
+            ->where('status', 'active')
+            ->latest('start_date')
+            ->first();
+
         return view('member.dashboard', compact(
             'member',
             'activeMembership',
@@ -230,7 +246,9 @@ class DashboardController extends Controller
             'dueBalance',
             'attendances',
             'monthCheckins',
-            'payments'
+            'payments',
+            'activeWorkoutPlan',
+            'activeDietPlan'
         ));
     }
 }

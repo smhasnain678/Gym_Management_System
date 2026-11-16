@@ -15,6 +15,8 @@ use App\Http\Controllers\TrainerController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\MemberWorkoutPlanController;
+use App\Http\Controllers\MemberDietPlanController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -121,6 +123,24 @@ Route::middleware('auth')->group(function () {
     Route::get('/fees/history',              [FeeController::class, 'history'])->middleware('permission:fees.view')->name('fees.history');
     Route::post('/fees/pay',                 [FeeController::class, 'pay'])->middleware('permission:fees.collect')->name('fees.pay');
     Route::get('/fees/receipt/{payment}',    [FeeController::class, 'receipt'])->name('fees.receipt');
+
+    // Workout Plans (Admin & Trainers with workouts.manage; Members read-only own)
+    Route::get('workout-plans',                                [MemberWorkoutPlanController::class, 'index'])->name('workout-plans.index');
+    Route::get('members/{member}/workout-plans/create',        [MemberWorkoutPlanController::class, 'create'])->name('members.workout-plans.create');
+    Route::post('members/{member}/workout-plans',              [MemberWorkoutPlanController::class, 'store'])->name('members.workout-plans.store');
+    Route::get('workout-plans/{workoutPlan}',                  [MemberWorkoutPlanController::class, 'show'])->name('workout-plans.show');
+    Route::get('workout-plans/{workoutPlan}/edit',             [MemberWorkoutPlanController::class, 'edit'])->name('workout-plans.edit');
+    Route::put('workout-plans/{workoutPlan}',                  [MemberWorkoutPlanController::class, 'update'])->name('workout-plans.update');
+    Route::delete('workout-plans/{workoutPlan}',               [MemberWorkoutPlanController::class, 'destroy'])->name('workout-plans.destroy');
+
+    // Diet & Nutrition Plans (Admin & Trainers with diets.manage; Members read-only own)
+    Route::get('diet-plans',                                   [MemberDietPlanController::class, 'index'])->name('diet-plans.index');
+    Route::get('members/{member}/diet-plans/create',           [MemberDietPlanController::class, 'create'])->name('members.diet-plans.create');
+    Route::post('members/{member}/diet-plans',                 [MemberDietPlanController::class, 'store'])->name('members.diet-plans.store');
+    Route::get('diet-plans/{dietPlan}',                        [MemberDietPlanController::class, 'show'])->name('diet-plans.show');
+    Route::get('diet-plans/{dietPlan}/edit',                   [MemberDietPlanController::class, 'edit'])->name('diet-plans.edit');
+    Route::put('diet-plans/{dietPlan}',                        [MemberDietPlanController::class, 'update'])->name('diet-plans.update');
+    Route::delete('diet-plans/{dietPlan}',                     [MemberDietPlanController::class, 'destroy'])->name('diet-plans.destroy');
 
     // -------------------------------------------------------------------------
     // Admin-Only Routes (Role: admin) — Deny-by-Default

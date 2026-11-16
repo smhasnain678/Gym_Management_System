@@ -551,7 +551,184 @@
                 @endif
             </div>
 
+            {{-- Workout Plans Section --}}
+            @php
+                $canManageWorkouts = auth()->user()?->isAdmin() ||
+                    (auth()->user()?->isTrainer() && auth()->user()?->hasPermission('workouts.manage') && $member->trainer_id === auth()->user()?->trainer?->id);
+            @endphp
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between" style="background-color:#F8FAFC;">
+                    <h3 class="text-base font-semibold flex items-center gap-2" style="color:#111827;">
+                        <i data-lucide="dumbbell" class="w-5 h-5 text-green-500"></i>
+                        {{ __('Workout Plans') }}
+                    </h3>
+                    @if($canManageWorkouts)
+                    <a href="{{ route('members.workout-plans.create', $member) }}"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-lg transition-colors"
+                       style="background-color:#22C55E;">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> {{ __('Add Workout Plan') }}
+                    </a>
+                    @endif
+                </div>
 
+                @if($member->workoutPlans->isEmpty())
+                    <div class="p-8 text-center text-sm text-gray-500">
+                        <i data-lucide="dumbbell" class="w-8 h-8 mx-auto mb-2 text-gray-300"></i>
+                        <p>{{ __('No workout plans assigned yet.') }}</p>
+                    </div>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 border-b border-gray-100">
+                                <tr>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Plan Name') }}</th>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Goal') }}</th>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Exercises') }}</th>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Period') }}</th>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Status') }}</th>
+                                    <th class="px-6 py-3 font-semibold text-right">{{ __('Actions') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @foreach($member->workoutPlans as $plan)
+                                <tr class="hover:bg-gray-50 transition-colors">
+                                    <td class="px-6 py-3.5 font-semibold text-gray-900">
+                                        {{ $plan->plan_name }}
+                                    </td>
+                                    <td class="px-6 py-3.5 text-gray-600">
+                                        {{ $plan->fitness_goal }}
+                                    </td>
+                                    <td class="px-6 py-3.5 text-gray-600">
+                                        <span class="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                                            {{ $plan->exercises->count() }} {{ __('exercises') }}
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-3.5 text-xs text-gray-500">
+                                        {{ $plan->start_date->format('M d, Y') }}
+                                        @if($plan->end_date)
+                                            — {{ $plan->end_date->format('M d, Y') }}
+                                        @endif
+                                    </td>
+                                    <td class="px-6 py-3.5">
+                                        @if($plan->status === 'active')
+                                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">{{ __('Active') }}</span>
+                                        @elseif($plan->status === 'completed')
+                                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">{{ __('Completed') }}</span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">{{ ucfirst($plan->status) }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-6 py-3.5 text-right">
+                                        <div class="flex items-center justify-end gap-2">
+                                            <a href="{{ route('workout-plans.show', $plan) }}"
+                                               class="p-1 rounded hover:bg-gray-100 text-gray-600 hover:text-green-600"
+                                               title="{{ __('View') }}">
+                                                <i data-lucide="eye" class="w-4 h-4"></i>
+                                            </a>
+                                            @if($canManageWorkouts)
+                                            <a href="{{ route('workout-plans.edit', $plan) }}"
+                                               class="p-1 rounded hover:bg-gray-100 text-gray-600 hover:text-blue-600"
+                                               title="{{ __('Edit') }}">
+                                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                                            </a>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+
+            {{-- Diet & Nutrition Plans Section --}}
+            @php
+                $canManageDiets = auth()->user()?->isAdmin() ||
+                    (auth()->user()?->isTrainer() && auth()->user()?->hasPermission('diets.manage') && $member->trainer_id === auth()->user()?->trainer?->id);
+            @endphp
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between" style="background-color:#F8FAFC;">
+                    <h3 class="text-base font-semibold flex items-center gap-2" style="color:#111827;">
+                        <i data-lucide="utensils" class="w-5 h-5 text-orange-500"></i>
+                        {{ __('Diet & Nutrition Plans') }}
+                    </h3>
+                    @if($canManageDiets)
+                    <a href="{{ route('members.diet-plans.create', $member) }}"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-lg transition-colors"
+                       style="background-color:#22C55E;">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> {{ __('Add Diet Plan') }}
+                    </a>
+                    @endif
+                </div>
+
+                @if($member->dietPlans->isEmpty())
+                    <div class="p-8 text-center text-sm text-gray-500">
+                        <i data-lucide="utensils" class="w-8 h-8 mx-auto mb-2 text-gray-300"></i>
+                        <p>{{ __('No diet plans assigned yet.') }}</p>
+                    </div>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 border-b border-gray-100">
+                                <tr>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Plan Name') }}</th>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Goal') }}</th>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Meals') }}</th>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Calories') }}</th>
+                                    <th class="px-6 py-3 font-semibold">{{ __('Status') }}</th>
+                                    <th class="px-6 py-3 font-semibold text-right">{{ __('Actions') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @foreach($member->dietPlans as $plan)
+                                <tr class="hover:bg-gray-50 transition-colors">
+                                    <td class="px-6 py-3.5 font-semibold text-gray-900">
+                                        {{ $plan->plan_name }}
+                                    </td>
+                                    <td class="px-6 py-3.5 text-gray-600">
+                                        {{ $plan->fitness_goal }}
+                                    </td>
+                                    <td class="px-6 py-3.5 text-gray-600">
+                                        <span class="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">
+                                            {{ $plan->meals->count() }} {{ __('meals') }}
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-3.5 text-gray-600 text-xs">
+                                        {{ $plan->target_calories ? number_format($plan->target_calories) . ' kcal' : '—' }}
+                                    </td>
+                                    <td class="px-6 py-3.5">
+                                        @if($plan->status === 'active')
+                                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">{{ __('Active') }}</span>
+                                        @elseif($plan->status === 'completed')
+                                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">{{ __('Completed') }}</span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">{{ ucfirst($plan->status) }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-6 py-3.5 text-right">
+                                        <div class="flex items-center justify-end gap-2">
+                                            <a href="{{ route('diet-plans.show', $plan) }}"
+                                               class="p-1 rounded hover:bg-gray-100 text-gray-600 hover:text-green-600"
+                                               title="{{ __('View') }}">
+                                                <i data-lucide="eye" class="w-4 h-4"></i>
+                                            </a>
+                                            @if($canManageDiets)
+                                            <a href="{{ route('diet-plans.edit', $plan) }}"
+                                               class="p-1 rounded hover:bg-gray-100 text-gray-600 hover:text-blue-600"
+                                               title="{{ __('Edit') }}">
+                                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                                            </a>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
 
         </div>
     </div>

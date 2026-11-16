@@ -82,4 +82,24 @@ class Member extends Model
     {
         return $this->hasMany(FeePayment::class);
     }
+
+    public function workoutPlans(): HasMany
+    {
+        return $this->hasMany(MemberWorkoutPlan::class)->orderByDesc('start_date');
+    }
+
+    public function activeWorkoutPlan(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(MemberWorkoutPlan::class)->where('status', 'active')->latestOfMany('start_date');
+    }
+
+    public function dietPlans(): HasMany
+    {
+        return $this->hasMany(MemberDietPlan::class)->orderByDesc('start_date');
+    }
+
+    public function activeDietPlan(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(MemberDietPlan::class)->where('status', 'active')->latestOfMany('start_date');
+    }
 }
