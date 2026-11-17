@@ -232,6 +232,10 @@ class MemberController extends Controller
             'memberships.membershipPlan',
             'memberships.feePayments',
             'attendances' => fn ($q) => $q->orderByDesc('date')->limit(10),
+            'workoutPlans.exercises',
+            'workoutPlans.creator',
+            'dietPlans.meals',
+            'dietPlans.creator',
         ]);
 
         $activeMembership = $member->memberships

@@ -259,8 +259,11 @@ class MemberCodeTest extends TestCase
 
     public function test_migrating_with_existing_members_seeds_counter_and_avoids_duplicate(): void
     {
-        // Rollback the 3 migrations so we are in the pre-migration state
-        $this->artisan('migrate:rollback', ['--step' => 3])->assertExitCode(0);
+        // Rollback all migrations down to before the member code migration
+        $steps = \DB::table('migrations')
+            ->where('migration', '>=', '2026_11_07_000003_add_code_to_members_table')
+            ->count();
+        $this->artisan('migrate:rollback', ['--step' => $steps])->assertExitCode(0);
 
         // Insert 3 legacy members directly into members table before code column exists
         \DB::table('members')->insert([
@@ -314,7 +317,10 @@ class MemberCodeTest extends TestCase
 
     public function test_member_code_and_links_migrations_rollback_safely(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 3])->assertExitCode(0);
+        $steps = \DB::table('migrations')
+            ->where('migration', '>=', '2026_11_07_000003_add_code_to_members_table')
+            ->count();
+        $this->artisan('migrate:rollback', ['--step' => $steps])->assertExitCode(0);
         $this->artisan('migrate')->assertExitCode(0);
     }
 }

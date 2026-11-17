@@ -225,12 +225,15 @@
                                        style="color:#6B7280;" title="{{ __('View member') }}">
                                         <i data-lucide="eye" class="w-4 h-4"></i>
                                     </a>
+                                    @if(auth()->user()?->isAdmin() || auth()->user()?->hasPermission('members.edit'))
                                     <a href="{{ route('members.edit', $member) }}"
                                        id="btn-edit-{{ $member->id }}"
                                        class="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
                                        style="color:#6B7280;" title="{{ __('Edit member') }}">
                                         <i data-lucide="pencil" class="w-4 h-4"></i>
                                     </a>
+                                    @endif
+                                    @if(auth()->user()?->isAdmin())
                                     <button type="button"
                                             onclick="openDeleteModal('{{ route('members.destroy', $member) }}', 'Delete Member?', 'Are you sure you want to delete <strong>{{ addslashes($member->name) }}</strong>? Their history will be preserved.')"
                                             id="btn-delete-{{ $member->id }}"
@@ -238,6 +241,7 @@
                                             style="color:#9CA3AF;" title="{{ __('Remove member') }}">
                                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                                     </button>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
