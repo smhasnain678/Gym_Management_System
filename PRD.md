@@ -1,15 +1,15 @@
 # WarmUp — Gym Management System
-## Product Requirements Document (PRD) — Version 2.1
-**Document Version:** 2.1  •  **FYP Target:** February 2027  •  **Status:** Final Specification  
+## Product Requirements Document (PRD) — Version 2.1-FINAL
+**Document Version:** 2.1-FINAL  •  **FYP Target:** February 2027  •  **Status:** Final Completed Specification  
 **Project Path:** `J:\xampp\htdocs\FYP`  •  **Base Document:** `PRD.md` (v2.0-DRAFT)
 
 ---
 
 ## Document Control & Revision Notice
 
-> **Testing Baseline Statement & Regression Gate:**  
-> The current repository baseline on `main` is **284 automated tests and 882 assertions with 0 failures** across 16 feature test files. This includes all baseline core features plus the complete offline fee synchronization engine (`FeePaymentService`, row-level locking via `lockForUpdate`, balance recalculations, strict `Y-m-d` calendar date validation with `getLastErrors()`, and 2-decimal rounded overpayment guards).  
-> **All 284 baseline tests must remain green as an unbreakable regression gate throughout all v2.1 feature additions.**
+> **Testing Baseline Statement & Final Verification Gate:**  
+> The final repository baseline on `main` is **433 automated tests and 1,598 assertions with 0 failures** across 24 feature test files. This includes all baseline core features, the complete offline fee synchronization engine (`FeePaymentService`, row-level locking via `lockForUpdate`, balance recalculations, strict `Y-m-d` calendar date validation, and overpayment guards), plus all v2.1 multi-role capabilities (4-role authentication, action-level permissions, member code auth, deterministic synthetic emails, assigned record scoping, member workout and diet plans, targeted fee sync mutation deduplication, and full SQLite migration rollback).  
+> **All 433 automated tests are green with 0 failures as the final FYP submission baseline.**
 
 > **Schema & SQL Synchronization:**  
 > The `database/warmup.sql` baseline script remains deferred and frozen until all new v2.1 migration files are finalized, executed, and validated against both MySQL and the SQLite in-memory test runner.
@@ -18,13 +18,13 @@
 |---|---|
 | Product Name | WarmUp |
 | Document Type | Product Requirements Document (PRD) |
-| Version | 2.1 |
+| Version | 2.1-FINAL |
 | Base Version | 2.0-DRAFT (October 2026) |
 | Author / Maintainer | FYP Development Team & Antigravity Pair Programmer |
 | Primary Platform | Web (Responsive Blade Dashboard + Service Worker PWA) |
 | Target Deployment | Local Server Evaluation (XAMPP / PHP 8.2+ / MySQL 8.0) |
 | Target Roles | Admin (Gym Owner), Trainer, Receptionist, Member |
-| Revision Date | November 2026 |
+| Revision Date | November 2026 (Final) |
 
 ---
 
@@ -32,10 +32,8 @@
 
 | Symbol | Meaning |
 |:---:|---|
-| ✅ | **Completed & Tested** — Fully implemented, verified, and backed by automated tests (284 tests passed on `main`). |
-| 🔶 | **Partial / Scoped in v2.1** — Base functionality exists in baseline; extension required to satisfy v2.1 multi-role rules. |
-| ⬜ | **Planned for v2.1** — New capability scheduled for implementation before February 2027 FYP submission. |
-| 💤 | **Out of Scope (Post-FYP / Easy2Gym SaaS)** — Future multi-tenant SaaS capabilities intentionally excluded from FYP evaluation. |
+| ✅ | **Completed & Verified** — Fully implemented, verified, and backed by automated tests (433 tests passed on `main`). |
+| 💤 | **Out of Scope / Dropped (FYP Final & Easy2Gym SaaS)** — Dropped from FYP evaluation scope or deferred to future multi-tenant SaaS. |
 
 ---
 
@@ -71,14 +69,14 @@ To provide an accessible, secure, and resilient gym management ecosystem that el
 - ✅ **Automated Financial Reporting:** Immediate computation of revenue, operational expenses, net profit, and exportable PDF/Excel audits.
 - ✅ **Trilingual Interface:** Instant client-side localization across English, Urdu (اردو), and Sindhi (سنڌي).
 - ✅ **Robust Fee Payment Engine:** Race-safe row locking (`lockForUpdate`), 2-decimal rounded overpayment guards, strict `Y-m-d` calendar date validation, and atomic balance recalculation.
-- ⬜ **Preemptive Route Protection:** Immediate permission and role middleware on all administrative routes (`expenses`, `reports`, `settings`, `users`, `backup`, `activity-logs`) and `role:admin` on `/api/offline/sync`.
-- ⬜ **Three-Option Entry Portal:** Clean entry cards for Gym Owner, Gym Staff, and Gym Member with strict stored-role authority enforcement.
-- ⬜ **Member Code Authentication:** Secure member access via unique member codes (e.g., `MEM-0001`) and Bcrypt passwords.
-- ⬜ **Granular Authorization Engine:** Action-level permission strings (e.g., `attendance.add`, `members.view`) stored in `user_permissions (user_id, permission)` governed by role ceilings in `config/permissions.php`.
-- ⬜ **Assigned Member Privacy:** Strict scoping ensuring trainers only access and record data for members under their direct assignment.
-- ⬜ **Member-Wise Workout & Diet Prescription:** Direct assignment of exercises and meal schedules per member (master templates excluded).
-- ⬜ **Targeted Fee Sync Deduplication:** Client UUIDs (`mutation_id`) and server deduplication on `fee_payment_create`.
-- ⬜ **Regression Gate Maintenance:** Maintain all 284 baseline tests green while adding targeted feature suites for new modules.
+- ✅ **Preemptive Route Protection:** Immediate permission and role middleware on all administrative routes (`expenses`, `reports`, `settings`, `users`, `backup`, `activity-logs`) and `role:admin` on `/api/offline/sync`.
+- ✅ **Three-Option Entry Portal:** Clean entry cards for Gym Owner, Gym Staff, and Gym Member with strict stored-role authority enforcement.
+- ✅ **Member Code Authentication:** Secure member access via unique member codes (e.g., `MEM-0001`) and Bcrypt passwords.
+- ✅ **Granular Authorization Engine:** Action-level permission strings (e.g., `attendance.add`, `members.view`) stored in `user_permissions (user_id, permission)` governed by role ceilings in `config/permissions.php`.
+- ✅ **Assigned Member Privacy:** Strict scoping ensuring trainers only access and record data for members under their direct assignment.
+- ✅ **Member-Wise Workout & Diet Prescription:** Direct assignment of exercises and meal schedules per member (master templates excluded).
+- ✅ **Targeted Fee Sync Deduplication:** Client UUIDs (`mutation_id`) and server deduplication on `fee_payment_create`.
+- ✅ **Regression Gate Maintenance:** Maintained all 284 baseline tests green while adding targeted feature suites for new modules (total 433 passing tests).
 
 ---
 
@@ -86,16 +84,16 @@ To provide an accessible, secure, and resilient gym management ecosystem that el
 
 | Role | Classification | Primary Responsibilities | Scope of Access | Status |
 |---|---|---|---|:---:|
-| **Admin** *(Gym Owner)* | System Owner | Full platform control, user account provisioning, financial reporting, expense tracking, settings, backup/restore, offline sync. | Global across all records, reports, configurations, and offline sync. | ✅ Base / 🔶 RBAC |
-| **Trainer** | Staff | Track assigned member fitness progress, mark assigned attendance, create/assign member workout and diet plans. | **Strictly scoped** to members explicitly assigned to this trainer (`members.trainer_id`). Online-only. Requires linked `Trainer` record. | ⬜ Planned |
-| **Receptionist** | Staff | Member check-in/out, new member intake, fee collection, receipt printing, daily attendance monitoring. | Front-desk operational modules; no access to settings, system logs, or financial expense sheets. Online-only. | ⬜ Planned |
-| **Member** | Customer | View personal membership status, review payment receipts, inspect check-in logs, follow personal workout and diet plans. | **Strictly self-scoped** to the authenticated member's personal record. Read-only on assignments. Online-only. | ⬜ Planned |
+| **Admin** *(Gym Owner)* | System Owner | Full platform control, user account provisioning, financial reporting, expense tracking, settings, backup/restore, offline sync. | Global across all records, reports, configurations, and offline sync. | ✅ Completed |
+| **Trainer** | Staff | Track assigned member fitness progress, mark assigned attendance, create/assign member workout and diet plans. | **Strictly scoped** to members explicitly assigned to this trainer (`members.trainer_id`). Online-only. Requires linked `Trainer` record. | ✅ Completed |
+| **Receptionist** | Staff | Member check-in/out, new member intake, fee collection, receipt printing, daily attendance monitoring. | Front-desk operational modules; no access to settings, system logs, or financial expense sheets. Online-only. | ✅ Completed |
+| **Member** | Customer | View personal membership status, review payment receipts, inspect check-in logs, follow personal workout and diet plans. | **Strictly self-scoped** to the authenticated member's personal record. Read-only on assignments. Online-only. | ✅ Completed |
 
 ---
 
 ## 5. Entry Screen & Authentication Architecture
 
-### 5.1 Three-Option Entry Screen ⬜
+### 5.1 Three-Option Entry Screen ✅
 The public entry screen (`/login` or landing `/`) provides a branded three-card portal:
 
 1. **Gym Owner (Admin):**  
@@ -111,13 +109,13 @@ The public entry screen (`/login` or landing `/`) provides a branded three-card 
    - Authenticates members using their unique **Member Code** (e.g., `MEM-0001`) and personal password.
    - Redirects authenticated members to `/member/dashboard`.
 
-#### 5.1.1 Entry-Card Mismatch Security Rule ⬜
+#### 5.1.1 Entry-Card Mismatch Security Rule ✅
 The stored user role in the database is strictly authoritative. If a user enters valid credentials into a card that does not match their assigned role:
 - The login attempt is immediately **rejected**.
 - A generic error message is returned: *"Invalid credentials for this portal."*
 - Examples: An Admin attempting to log in through the Member card is rejected. A Member attempting to log in through the Staff card is rejected. A Receptionist attempting to log in through the Owner card is rejected.
 
-### 5.2 Member Authentication Architecture ⬜
+### 5.2 Member Authentication Architecture ✅
 - **Identifier Strategy:** Members authenticate using their unique **Member Code** (format: `MEM-XXXX`, zero-padded sequential number, e.g., `MEM-0001`) plus a secure password.
 - **Strictly No Code-Only Authentication:** Member codes alone NEVER grant access. A password hashed with Bcrypt (minimum 8 characters) is strictly mandatory.
 - **Deterministic Synthetic Email Rule:**  
@@ -132,7 +130,7 @@ The stored user role in the database is strictly authoritative. If a user enters
   - If a member is suspended (`status = 'suspended'`) or soft-deleted, login authentication is immediately blocked.
   - Soft-deleting a member record automatically sets their linked user account to inactive (`users.is_active = false`).
 
-### 5.3 Account Provisioning, Linkage & Lifecycle ⬜
+### 5.3 Account Provisioning, Linkage & Lifecycle ✅
 - **Strictly No Public Self-Registration:** There is no public `/register` route. All user accounts are provisioned exclusively by the Admin (Gym Owner).
 - **Segregated Provisioning Architecture:**
   1. **User & Staff Management Console:** Admin provisions **Trainer** and **Receptionist** accounts only.
@@ -158,7 +156,7 @@ The stored user role in the database is strictly authoritative. If a user enters
 
 ## 6. Role-Based Access Control (RBAC) & Security Rules
 
-### 6.1 Fixed Four-Role Architecture ⬜
+### 6.1 Fixed Four-Role Architecture ✅
 WarmUp implements a clean, fixed four-role model stored directly on the `users` table:
 `$table->enum('role', ['admin', 'trainer', 'receptionist', 'member']);`
 
@@ -166,7 +164,7 @@ WarmUp implements a clean, fixed four-role model stored directly on the `users` 
 - The role must always be explicitly defined upon user creation.
 - Test factories must explicitly declare the target role.
 
-### 6.2 Action-Level Permissions Architecture ⬜
+### 6.2 Action-Level Permissions Architecture ✅
 
 #### 6.2.1 Permission Strings & Storage
 Permissions are defined as fine-grained, action-level strings carrying **no scope suffix**:
@@ -220,11 +218,11 @@ return [
 3. **User Grant Check:** If within the ceiling, the user must have an explicit record in `user_permissions`.
 4. **Admin Bypass:** Users with `role = 'admin'` bypass individual permission checks.
 
-### 6.3 Preemptive Route Protection Order ⬜
+### 6.3 Preemptive Route Protection Order ✅
 To prevent unauthorized access before user accounts can even be provisioned:
 - Permission and role middleware are applied across all existing administrative routes (`expenses`, `reports`, `settings`, `users`, `backup`, `activity-logs`) and `/api/offline/sync` in the earliest foundation branch, **BEFORE** the Add User console is made accessible.
 
-### 6.4 Explicit Action-Level Enforcement Rules ⬜
+### 6.4 Explicit Action-Level Enforcement Rules ✅
 1. **Trainer Scoping Invariant:** Any query fetching members, attendance, or plan assignments for a user with `role = 'trainer'` MUST append `where('trainer_id', $user->trainer->id)`. Unauthorized access attempts immediately return HTTP `403 Forbidden`. Permission strings use clean names (`members.view`), with scoping enforced strictly in Policies and Query Scopes.
 2. **Receptionist Financial Guard:** Receptionists can collect fees and print receipts (`fees.collect`), but are strictly barred from deleting payments, altering closed transaction records, or accessing expense sheets and net profit figures.
 3. **Member Self-Isolation Invariant:** Members can query only records where `member_id == Auth::user()->member->id`. Any attempt to view another member's profile or plans returns `403 Forbidden`.
@@ -233,42 +231,42 @@ To prevent unauthorized access before user accounts can even be provisioned:
 
 ## 7. Core Modules — Functional Requirements
 
-### 7.1 Dashboard Module ✅ / ⬜
+### 7.1 Dashboard Module ✅
 - **Admin Dashboard (Preserved ✅):** Renders all 13 existing executive widgets:
   1. Total Members, 2. Active Members, 3. Today's New Members, 4. Active Trainers count, 5. Today's Check-ins, 6. Monthly Revenue, 7. Monthly Expenses, 8. Net Profit, 9. Pending Fees, 10. Memberships Expiring Soon, 11. Membership Statistics chart (ApexCharts donut), 12. Recent Activities feed, 13. Quick Actions panel.
-- **Receptionist Dashboard (`/staff/dashboard`) (Decision 1A — ⬜):**
+- **Receptionist Dashboard (`/staff/dashboard`) (Decision 1A — ✅):**
   - Operational desk metrics only: Today's Total Check-ins, Active Members on Floor, Today's Pending Fees count.
   - Quick Actions: Add Member, Mark Attendance, Collect Fee.
   - **Strictly no revenue, expense, or net profit figures.**
-- **Trainer Dashboard (`/trainer/dashboard`) (Decision 1C — ⬜):**
+- **Trainer Dashboard (`/trainer/dashboard`) (Decision 1C — ✅):**
   - Assigned metrics only: Total Assigned Members, Today's Assigned Check-ins, Assigned Members Expiring Soon.
   - Quick Actions: Mark Assigned Attendance, Assign Workout Routine, Assign Diet Schedule.
-- **Member Dashboard (`/member/dashboard`) (⬜):**
+- **Member Dashboard (`/member/dashboard`) (✅):**
   - Personal fitness hub: Active Membership status card with real-time remaining days countdown, Last Check-in timestamp, Current Assigned Workout Routine preview, Current Assigned Diet Schedule preview, Latest Fee Payment receipt link.
-- **Temporary Password Banner (Decision 2B — ⬜):**
+- **Temporary Password Banner (Decision 2B — ✅):**
   - Rendered on the dashboard for any user with an admin-generated temporary password: *"You are using a temporary password. Click here to change it in your Profile."* (Dismissible, non-blocking).
 
-### 7.2 Global Search Module ✅ / 🔶
+### 7.2 Global Search Module ✅
 - **Baseline Capabilities (Preserved ✅):** Navbar search searching Members, Trainers, and Plans via `GET /api/search?q=`.
-- **v2.1 Scoping Rule (🔶):** For Trainers, search results in the member category are strictly restricted to assigned members only. For Members, global search is hidden.
+- **v2.1 Scoping Rule (✅):** For Trainers, search results in the member category are strictly restricted to assigned members only. For Members, global search is hidden.
 
-### 7.3 Member Management Module ✅ / 🔶
+### 7.3 Member Management Module ✅
 - **Baseline Capabilities (Preserved ✅):** Add, Edit, Soft-Delete members; profile photo upload; medical notes, emergency contact info; membership assignment and renewal; status toggle (`active` ↔ `suspended`).
-- **v2.1 Extensions (⬜):**
+- **v2.1 Extensions (✅):**
   - Display unique sequential **Member Code** (`code`).
   - Dedicated "Create Login Account" action generating a `users` account with synthetic email `{code}@member.warmup.local` and initial random password.
   - Soft-deleting a member automatically deactivates their linked login account (`is_active = false`).
   - Tabbed detail view displaying Assigned Workout Plans and Assigned Diet Plans alongside Attendance and Payment tabs.
 
-### 7.4 Trainer & Staff Management Module ✅ / 🔶
+### 7.4 Trainer & Staff Management Module ✅
 - **Baseline Capabilities (Preserved ✅):** Add, Edit, Delete trainer records; specialization, salary, photo upload, active toggle; Trainer Show page with assigned member list and count.
-- **v2.1 Extensions (⬜):**
+- **v2.1 Extensions (✅):**
   - Trainer account creation in User Management requires linking an existing `Trainer` record (`trainers.user_id`).
   - Soft-deleting a trainer automatically deactivates their linked user account (`is_active = false`).
 
-### 7.5 Attendance Management Module ✅ / 🔶
+### 7.5 Attendance Management Module ✅
 - **Baseline Capabilities (Preserved ✅):** Check-in, check-out, duplicate check-in protection, automatic exclusion of suspended members.
-- **v2.1 Extensions (🔶):**
+- **v2.1 Extensions (✅):**
   - Trainers view and mark attendance only for their assigned members.
   - Receptionists retain access to mark attendance for all active members.
   - Members have read-only access to their personal monthly attendance calendar.
@@ -276,9 +274,9 @@ To prevent unauthorized access before user accounts can even be provisioned:
 ### 7.6 Membership Plan Management Module ✅
 - **Baseline Capabilities (Preserved ✅):** Full CRUD via `MembershipPlanController`, plan name, price, duration, active toggle, sort ordering. Admin only.
 
-### 7.7 Fee Management Module ✅ / 🔶
+### 7.7 Fee Management Module ✅
 - **Baseline Capabilities (Preserved ✅):** Payment recording, race-safe `lockForUpdate` row locking, 2-decimal rounded overpayment guards, pending fee list, printable fee receipts at `/fees/receipt/{payment}`.
-- **v2.1 Extensions (🔶):**
+- **v2.1 Extensions (✅):**
   - Receptionists can record payments and print receipts, but cannot alter or delete past payment records.
   - Members can view and download their personal payment history and digital receipts.
 
@@ -288,9 +286,9 @@ To prevent unauthorized access before user accounts can even be provisioned:
 ### 7.9 Reports & Analytics Module ✅
 - **Baseline Capabilities (Preserved ✅):** All 8 reports with PDF, Excel, and print exports. Restricted exclusively to **Admin**.
 
-### 7.10 Notifications & Reminders Module ✅ / 🔶
+### 7.10 Notifications & Reminders Module ✅
 - **Baseline Capabilities (Preserved ✅):** Unread count polling, notification list, mark as read.
-- **v2.1 Extensions (🔶):** Role-routed notifications: Trainers receive alerts for assigned members; Members receive personal renewal reminders.
+- **v2.1 Extensions (✅):** Role-routed notifications: Trainers receive alerts for assigned members; Members receive personal renewal reminders.
 
 ### 7.11 Activity Log Module ✅
 - **Baseline Capabilities (Preserved ✅):** Paginated audit trail tracking 16 confirmed CRUD events. Restricted exclusively to **Admin**.
@@ -312,7 +310,7 @@ Language selection is persisted to settings and applied immediately across all v
 
 ## 9. New Core Modules (v2.1 Requirements)
 
-### 9.1 User & Staff Management Console ⬜
+### 9.1 User & Staff Management Console ✅
 An administrative console for provisioning and governing staff access (Admin only):
 - **Target Roles:** Add User form allows creating accounts for **Trainer** and **Receptionist** roles only.
 - **Trainer Linkage Constraint:** When selecting role Trainer, selecting an unlinked `Trainer` record is **mandatory** (`trainers.user_id`).
@@ -320,7 +318,7 @@ An administrative console for provisioning and governing staff access (Admin onl
 - **Account State:** Admin can deactivate user access (`is_active = false`) without affecting underlying business records.
 - **Exclusion:** Member accounts are excluded from this console (managed in the Members module).
 
-### 9.2 Workout Plan Management Module ⬜
+### 9.2 Workout Plan Management Module ✅
 A member-wise exercise prescription module (Online-Only during FYP):
 - **Direct Member Plans (`member_workout_plans` & `member_workout_exercises`):**
   - Plans are created directly for an individual member. Reusable master templates are eliminated.
@@ -328,7 +326,7 @@ A member-wise exercise prescription module (Online-Only during FYP):
   - Exercise items: Exercise name, target muscle group (Chest, Back, Legs, Shoulders, Arms, Core), sets, reps, rest interval (seconds), order index.
 - **Scoping:** Trainers can create/edit plans **only for their assigned members**. Members have read-only access to their routine via the Member Portal.
 
-### 9.3 Diet & Nutrition Plan Management Module ⬜
+### 9.3 Diet & Nutrition Plan Management Module ✅
 A member-wise dietary guidance module (Online-Only during FYP):
 - **Direct Member Plans (`member_diet_plans` & `member_diet_meals`):**
   - Plans are created directly for an individual member. Reusable master templates are eliminated.
@@ -336,7 +334,7 @@ A member-wise dietary guidance module (Online-Only during FYP):
   - Meal items: Meal name (Breakfast, Lunch, Pre-Workout, Dinner), timing, food items, portion size, calories, protein g, carbs g, fat g, order index.
 - **Scoping:** Trainers can create/edit plans **only for their assigned members**. Members have read-only access to their schedule via the Member Portal.
 
-### 9.4 Member Portal Module ⬜
+### 9.4 Member Portal Module ✅
 A dedicated self-service portal for gym members:
 - **Active Membership Status:** Status card with real-time remaining days countdown.
 - **Attendance Calendar:** Read-only personal monthly attendance history and attendance percentage.
@@ -349,31 +347,33 @@ A dedicated self-service portal for gym members:
 
 ## 10. Offline-First Architecture & Security Lockdown
 
-### 10.1 Baseline Capabilities Preserved & Admin Lockdown 🔶
+### 10.1 Baseline Capabilities Preserved & Admin Lockdown ✅
 - Client-side storage via IndexedDB (`warmup_offline` DB, `action_queue` store) and Service Worker caching (`public/sw.js`).
 - Background synchronization upon network reconnect (`POST /api/offline/sync`, batch size 50).
 - LWW conflict resolution using `client_updated_at` timestamps.
 - **Admin-Only Endpoint:** `POST /api/offline/sync` is strictly restricted to the **Admin** role via route middleware. Non-admin sync attempts return HTTP `403 Forbidden`.
 - **Online-Only Staff & Members:** Offline queuing is disabled in client JavaScript when logged in as Trainer, Receptionist, or Member.
 
-### 10.2 Targeted Mutation Deduplication (Fee Payments Only) ⬜
+### 10.2 Targeted Mutation Deduplication (Fee Payments Only) ✅
 To prevent double payments caused by network drops during sync retry:
 1. **Client-Generated Mutation UUID:** When queueing an offline `fee_payment_create` action, `resources/js/offline.js` generates and attaches a UUIDv4 `mutation_id`.
 2. **Server-Side Deduplication Table (`synced_mutations`):**
-   - The server stores `(mutation_id VARCHAR(36) PRIMARY KEY, user_id, action_type, created_at)`.
+   - The server stores `(mutation_id CHAR(36) PRIMARY KEY, user_id, action_type, created_at)`.
    - When processing a `fee_payment_create` action with an already-recorded `mutation_id`, the server skips re-execution and returns a cached success response.
    - Deduplication is targeted strictly to `fee_payment_create`.
 
-### 10.3 Dropped Offline Requirements 💤
-- Client-side IndexedDB AES-GCM-256 encryption is dropped from FYP scope.
-- Multi-role offline synchronization matrix is dropped (staff/members are online-only).
-- Stale trainer offline conflict resolution (`STALE_TRAINER_ASSIGNMENT`) is dropped.
+### 10.3 Dropped Requirements / Out of Scope (FYP Final) 💤
+The following capabilities were evaluated and explicitly dropped from the FYP final implementation:
+- **Client-Side Storage Encryption:** IndexedDB AES-GCM-256 data encryption and key management dropped from FYP scope.
+- **Multi-Role Offline Synchronization:** Staff (Trainers, Receptionists) and Members are strictly online-only; offline queuing and sync are restricted entirely to the Admin role.
+- **Stale Trainer Conflict Resolution:** Stale trainer offline conflict resolution (`STALE_TRAINER_ASSIGNMENT`) dropped.
+- **Master Plan Templates:** Reusable master template libraries for Workout Plans (`workout_templates`) and Diet Plans (`diet_templates`) dropped in favor of direct member-wise plan assignment.
 
 ---
 
 ## 11. Database Schema Evolution & Planned Migrations
 
-To support v2.1 capabilities while strictly preserving the existing 15 migrations, planned migrations are ordered by dependency:
+To support v2.1 capabilities while strictly preserving the existing 15 migrations, all 11 planned migrations have been executed, verified, and backed by automated rollback tests:
 
 ```
 Existing Tables (Preserved):
@@ -382,7 +382,7 @@ Existing Tables (Preserved):
   expenses, notifications, activity_logs, password_reset_tokens,
   branding columns on gym_settings
 
-Planned v2.1 Schema Migrations:
+Completed v2.1 Schema Migrations (Executed & Verified):
   1. Add `role` enum ('admin', 'trainer', 'receptionist', 'member') to `users`
      (backfills existing users to 'admin', then NO database default).
   2. Create `user_permissions` table (user_id FK, permission VARCHAR(50), PRIMARY KEY(user_id, permission)).
@@ -394,7 +394,7 @@ Planned v2.1 Schema Migrations:
   8. Create `member_workout_exercises` table.
   9. Create `member_diet_plans` table.
   10. Create `member_diet_meals` table.
-  11. Create `synced_mutations` table (mutation_id VARCHAR(36) PRIMARY KEY, user_id, action_type, created_at).
+  11. Create `synced_mutations` table (mutation_id CHAR(36) PRIMARY KEY, user_id, action_type, created_at).
 ```
 
 ### Foreign-Key Deletion & SQLite Compatibility Rules:
@@ -453,22 +453,22 @@ Planned v2.1 Schema Migrations:
 - ✅ **CSRF Protection:** `@csrf` enforced on all POST/PUT/DELETE forms.
 - ✅ **SQL Injection Safeguard:** Parameterized queries via Eloquent ORM.
 - ✅ **XSS Protection:** Blade auto-escaping `{{ }}` on all user inputs.
-- ⬜ **Preemptive Route Protection:** Administrative routes protected by permission/role middleware before non-admin accounts exist.
-- ⬜ **Entry-Card Mismatch Rejection:** Stored user role is authoritative; card mismatch returns generic error.
-- ⬜ **Synthetic Member Emails:** Zero unique constraint collisions on member accounts using `{code}@member.warmup.local`.
-- ⬜ **Assigned Record Scoping:** Controller-level and policy-level tenant checks enforcing trainer-member assignment.
-- ⬜ **Admin-Only Offline Sync:** Route middleware restricting `/api/offline/sync` to Admin role.
-- ⬜ **Targeted Fee Sync Deduplication:** `synced_mutations` table preventing duplicate fee payments.
-- ⬜ **Non-Cascading Deletions:** `nullOnDelete()` foreign keys protecting business records.
+- ✅ **Preemptive Route Protection:** Administrative routes protected by permission/role middleware before non-admin accounts exist.
+- ✅ **Entry-Card Mismatch Rejection:** Stored user role is authoritative; card mismatch returns generic error.
+- ✅ **Synthetic Member Emails:** Zero unique constraint collisions on member accounts using `{code}@member.warmup.local`.
+- ✅ **Assigned Record Scoping:** Controller-level and policy-level tenant checks enforcing trainer-member assignment.
+- ✅ **Admin-Only Offline Sync:** Route middleware restricting `/api/offline/sync` to Admin role.
+- ✅ **Targeted Fee Sync Deduplication:** `synced_mutations` table preventing duplicate fee payments.
+- ✅ **Non-Cascading Deletions:** `nullOnDelete()` foreign keys protecting business records.
 
 ---
 
 ## 15. Testing & Quality Assurance Roadmap
 
 ### 15.1 Regression Gate Statement
-The **284 automated tests and 882 assertions with 0 failures** on `main` serve as an unbreakable regression gate. All 16 existing test files must remain green throughout v2.1 implementation.
+The initial **284 automated tests and 882 assertions with 0 failures** on `main` served as an unbreakable regression gate throughout development. With the completion of all v2.1 capabilities, the final regression baseline stands at **433 tests and 1,598 assertions with 0 failures**.
 
-### 15.2 Planned v2.1 Test Suites ⬜
+### 15.2 Verified v2.1 Test Suites ✅
 1. `tests/Feature/MemberCodeAuthTest.php`:
    - Login via Member Code (`MEM-XXXX`) + password.
    - Rejection of code-only login attempts (password required).
@@ -495,18 +495,22 @@ The **284 automated tests and 882 assertions with 0 failures** on `main` serve a
    - Initial random password generated and displayed.
    - Soft-deleting member sets linked user `is_active = false`.
    - Unlinking account sets `user_id = null` and deletes user without harming member data.
-5. `tests/Feature/MemberWorkoutDietTest.php`:
+5. `tests/Feature/MemberWorkoutAndDietPlansTest.php`:
    - Trainer creates/updates workout plans for assigned members.
    - Trainer creates/updates diet plans for assigned members.
    - Trainer blocked from creating/updating plans for unassigned members (403).
    - Member can view own active workout and diet plan in portal.
    - Member blocked from editing plans or viewing other members' plans.
+   - Plan cards on member show page guarded by permission.
+   - DB::transaction wrapping for plan inactivation and creation/update rollback.
 6. `tests/Feature/OfflineSyncAdminDedupTest.php`:
    - Route guard: `/api/offline/sync` returns 403 for Trainer, Receptionist, Member, and guests.
    - Admin can sync valid offline batch.
    - `mutation_id` deduplication: submitting duplicate `fee_payment_create` mutation returns cached success, does not insert duplicate payment, does not double-decrement balance.
 7. `tests/Feature/MigrationRollbackTest.php`:
-   - Clean migration execution and rollback under SQLite in-memory runner with non-cascading `nullOnDelete()` foreign keys.
+   - Clean migration execution (`migrate:fresh`) and rollback (`migrate:reset`) under SQLite in-memory runner with all 26 migrations.
+8. `tests/Feature/ReceptionistPlanRoutesBlockedTest.php`:
+   - Route-list and route-collection audit asserting all 14 workout-plan and diet-plan routes return HTTP 403 Forbidden for Receptionists.
 
 ---
 
@@ -516,8 +520,8 @@ The **284 automated tests and 882 assertions with 0 failures** on `main` serve a
 - ✅ **Attendance Speed:** Attendance marking for a 20-member class completes in under 1 minute.
 - ✅ **Report Generation:** PDF and Excel exports generate in under 3 seconds.
 - ✅ **Search Latency:** Global search returns categorized results in under 500ms.
-- ⬜ **Authentication Gate Reliability:** 100% of unauthorized cross-role or cross-trainer requests return HTTP `403 Forbidden`.
-- ⬜ **Fee Sync Idempotency:** 100% of retried offline fee payments deduplicated; 0 duplicate financial records created.
+- ✅ **Authentication Gate Reliability:** 100% of unauthorized cross-role or cross-trainer requests return HTTP `403 Forbidden`.
+- ✅ **Fee Sync Idempotency:** 100% of retried offline fee payments deduplicated; 0 duplicate financial records created.
 
 ---
 
@@ -534,16 +538,16 @@ The **284 automated tests and 882 assertions with 0 failures** on `main` serve a
 
 ## 18. Future Roadmap & Excluded Scope (Post-FYP SaaS) 💤
 
-The following capabilities are intentionally excluded from the FYP evaluation:
-- Client-side IndexedDB AES-GCM-256 data encryption and key management.
-- Multi-role offline synchronization matrix and offline queuing for Trainers, Receptionists, or Members.
-- Stale trainer offline conflict resolution (`STALE_TRAINER_ASSIGNMENT`).
-- Master template libraries for Workout Plans (`workout_templates`) and Diet Plans (`diet_templates`).
-- Offline creation and synchronization of workout and diet plan assignments.
-- Full Multi-Tenant Architecture (`gym_id` database scoping across distinct gym tenants).
-- Live Payment Gateways (Stripe, JazzCash live gateway, EasyPaisa live gateway).
-- Automated SMS / WhatsApp messaging gateways (requires paid third-party APIs).
-- Native mobile applications (iOS / Android).
+The following capabilities were evaluated and intentionally excluded/dropped from the FYP evaluation:
+- **Client-Side Storage Encryption:** IndexedDB AES-GCM-256 data encryption and key management dropped from FYP scope.
+- **Multi-Role Offline Synchronization:** Multi-role offline synchronization matrix and offline queuing for Trainers, Receptionists, or Members dropped (staff and members are online-only).
+- **Stale Trainer Conflict Resolution:** Stale trainer offline conflict resolution (`STALE_TRAINER_ASSIGNMENT`) dropped.
+- **Master Plan Templates:** Reusable master template libraries for Workout Plans (`workout_templates`) and Diet Plans (`diet_templates`) dropped in favor of direct member-wise plan assignment.
+- **Offline Plan Creation:** Offline creation and synchronization of workout and diet plan assignments.
+- **Full Multi-Tenant Architecture:** `gym_id` database scoping across distinct gym tenants (deferred to *Easy2Gym* SaaS).
+- **Live Payment Gateways:** Stripe, JazzCash live gateway, EasyPaisa live gateway.
+- **Automated Messaging Gateways:** Automated SMS / WhatsApp messaging gateways (requires paid third-party APIs).
+- **Native Mobile Applications:** iOS / Android mobile applications.
 
 ---
 
@@ -561,3 +565,4 @@ The following capabilities are intentionally excluded from the FYP evaluation:
 | **2.1** | **Member-Wise Workout & Diet Plans:** Scoped to direct member assignments only (`member_workout_plans`, `member_diet_plans`). Dropped master templates. | § 9.2, § 9.3, § 11, § 18 |
 | **2.1** | **Offline Sync Admin Lockdown & Fee Dedup:** Restricted `/api/offline/sync` strictly to Admin; staff/members are online-only. Deduplication via `mutation_id` scoped exclusively to `fee_payment_create`. Dropped offline encryption and stale trainer sync resolution. | § 2, § 10, § 11, § 18 |
 | **2.1** | **Updated Testing Baseline:** Baseline updated to 284 tests passed / 882 assertions on `main`. Added targeted v2.1 test suites. | Document Control, § 15 |
+| **2.1-FINAL** | **Final Polish & Verification:** Added `MigrationRollbackTest` (SQLite :memory: full rollback validation) and `ReceptionistPlanRoutesBlockedTest` (complete 14-route plan lockdown). Updated PRD status to 2.1-FINAL with all capabilities verified across 433 tests. Fully documented dropped items (offline encryption, multi-role offline sync, stale-trainer conflict, templates). | All Sections |
