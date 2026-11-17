@@ -810,4 +810,175 @@ class MemberWorkoutAndDietPlansTest extends TestCase
         $response->assertSee('Workout Plans');
         $response->assertSee('Diet & Nutrition Plans');
     }
+
+    public function test_receptionist_viewing_member_show_page_does_not_see_workout_or_diet_cards_or_data(): void
+    {
+        $receptionist = $this->createReceptionistUser(['members.view']);
+        [, $member] = $this->createMemberWithUser();
+
+        MemberWorkoutPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Secret Bulking Routine',
+            'fitness_goal' => 'Bulking',
+            'start_date'   => now()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        MemberDietPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Secret Keto Nutrition',
+            'fitness_goal' => 'Cutting',
+            'start_date'   => now()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        $response = $this->actingAs($receptionist)->get(route('members.show', $member));
+        $response->assertStatus(200);
+        $response->assertDontSee('Workout Plans');
+        $response->assertDontSee('Diet & Nutrition Plans');
+        $response->assertDontSee('Secret Bulking Routine');
+        $response->assertDontSee('Secret Keto Nutrition');
+    }
+
+    public function test_if_workout_plan_store_or_update_fails_midway_previous_active_plan_stays_active(): void
+    {
+        $admin = $this->createAdmin();
+        [, $member] = $this->createMemberWithUser();
+
+        $existingActivePlan = MemberWorkoutPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Existing Active Workout',
+            'fitness_goal' => 'Maintenance',
+            'start_date'   => now()->subMonth()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        // 1. Simulate failure during store (e.g. invalid exercise insertion causing exception)
+        // Listen to saving/creating event to force an exception after the active status update
+        \App\Models\MemberWorkoutExercise::saving(function () {
+            throw new \RuntimeException('Simulated exercise failure');
+        });
+
+        try {
+            $this->actingAs($admin)->post(route('members.workout-plans.store', $member), [
+                'plan_name'    => 'Failing New Plan',
+                'fitness_goal' => 'Bulking',
+                'start_date'   => now()->toDateString(),
+                'status'       => 'active',
+                'exercises'    => [
+                    [
+                        'exercise_name'       => 'Barbell Curl',
+                        'target_muscle_group' => 'Arms',
+                        'sets'                => 3,
+                        'reps'                => '10',
+                    ],
+                ],
+            ]);
+        } catch (\RuntimeException $e) {
+            // expected exception
+        }
+
+        // Previous plan must still be active
+        $this->assertEquals('active', $existingActivePlan->fresh()->status);
+        $this->assertDatabaseMissing('member_workout_plans', ['plan_name' => 'Failing New Plan']);
+
+        // 2. Simulate failure during update of an inactive plan to active
+        $inactivePlan = MemberWorkoutPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Inactive Plan To Activate',
+            'fitness_goal' => 'Cutting',
+            'start_date'   => now()->toDateString(),
+            'status'       => 'inactive',
+        ]);
+
+        try {
+            $this->actingAs($admin)->put(route('workout-plans.update', $inactivePlan), [
+                'plan_name'    => 'Activating Plan But Failing Exercise',
+                'fitness_goal' => 'Cutting',
+                'start_date'   => now()->toDateString(),
+                'status'       => 'active',
+                'exercises'    => [
+                    [
+                        'exercise_name'       => 'Deadlift',
+                        'target_muscle_group' => 'Back',
+                        'sets'                => 4,
+                        'reps'                => '8',
+                    ],
+                ],
+            ]);
+        } catch (\RuntimeException $e) {
+            // expected exception
+        }
+
+        $this->assertEquals('active', $existingActivePlan->fresh()->status);
+        $this->assertEquals('inactive', $inactivePlan->fresh()->status);
+    }
+
+    public function test_if_diet_plan_store_or_update_fails_midway_previous_active_plan_stays_active(): void
+    {
+        $admin = $this->createAdmin();
+        [, $member] = $this->createMemberWithUser();
+
+        $existingActiveDiet = MemberDietPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Existing Active Diet',
+            'fitness_goal' => 'Maintenance',
+            'start_date'   => now()->subMonth()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        // 1. Simulate failure during store
+        \App\Models\MemberDietMeal::saving(function () {
+            throw new \RuntimeException('Simulated meal failure');
+        });
+
+        try {
+            $this->actingAs($admin)->post(route('members.diet-plans.store', $member), [
+                'plan_name'    => 'Failing New Diet',
+                'fitness_goal' => 'Bulking',
+                'start_date'   => now()->toDateString(),
+                'status'       => 'active',
+                'meals'        => [
+                    [
+                        'meal_name'  => 'Breakfast',
+                        'food_items' => 'Eggs and toast',
+                    ],
+                ],
+            ]);
+        } catch (\RuntimeException $e) {
+            // expected exception
+        }
+
+        $this->assertEquals('active', $existingActiveDiet->fresh()->status);
+        $this->assertDatabaseMissing('member_diet_plans', ['plan_name' => 'Failing New Diet']);
+
+        // 2. Simulate failure during update of an inactive plan to active
+        $inactiveDiet = MemberDietPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Inactive Diet To Activate',
+            'fitness_goal' => 'Cutting',
+            'start_date'   => now()->toDateString(),
+            'status'       => 'inactive',
+        ]);
+
+        try {
+            $this->actingAs($admin)->put(route('diet-plans.update', $inactiveDiet), [
+                'plan_name'    => 'Activating Diet But Failing Meal',
+                'fitness_goal' => 'Cutting',
+                'start_date'   => now()->toDateString(),
+                'status'       => 'active',
+                'meals'        => [
+                    [
+                        'meal_name'  => 'Dinner',
+                        'food_items' => 'Chicken salad',
+                    ],
+                ],
+            ]);
+        } catch (\RuntimeException $e) {
+            // expected exception
+        }
+
+        $this->assertEquals('active', $existingActiveDiet->fresh()->status);
+        $this->assertEquals('inactive', $inactiveDiet->fresh()->status);
+    }
 }
