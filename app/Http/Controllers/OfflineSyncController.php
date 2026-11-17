@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\FeePayment;
 use App\Models\GymSetting;
 use App\Models\Member;
+use App\Models\SyncedMutation;
 use App\Models\Trainer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -232,8 +233,38 @@ class OfflineSyncController extends Controller
         return Expense::create($filtered);
     }
 
-    private function handleFeePaymentCreate(array $data): FeePayment
+    private function handleFeePaymentCreate(array $data): object
     {
+        $mutationId = $data['mutation_id'] ?? null;
+
+        if (!empty($mutationId)) {
+            // Check if already processed
+            $alreadySynced = DB::table('synced_mutations')
+                ->where('mutation_id', $mutationId)
+                ->exists();
+
+            if ($alreadySynced) {
+                return (object) ['id' => null, 'status' => 'success', 'deduplicated' => true];
+            }
+
+            // Attempt to insert the mutation row upfront within the transaction
+            // to atomically guard against concurrent duplicate sync requests.
+            try {
+                DB::table('synced_mutations')->insert([
+                    'mutation_id' => $mutationId,
+                    'user_id'     => auth()->id(),
+                    'action_type' => 'fee_payment_create',
+                    'created_at'  => now(),
+                ]);
+            } catch (\Illuminate\Database\QueryException $e) {
+                // If unique key violation (concurrent duplicate), treat as already processed
+                if ($this->isUniqueConstraintViolation($e)) {
+                    return (object) ['id' => null, 'status' => 'success', 'deduplicated' => true];
+                }
+                throw $e;
+            }
+        }
+
         if (empty($data['member_membership_id'])) {
             throw new \InvalidArgumentException('fee_payment_create requires member_membership_id.');
         }
@@ -242,6 +273,19 @@ class OfflineSyncController extends Controller
             (int) $data['member_membership_id'],
             $data
         );
+    }
+
+    private function isUniqueConstraintViolation(\Illuminate\Database\QueryException $e): bool
+    {
+        $sqlState = (string) $e->getCode();
+        $message  = $e->getMessage();
+
+        return $sqlState === '23000'
+            || $sqlState === '23505'
+            || $sqlState === '19'
+            || str_contains($message, 'UNIQUE constraint failed')
+            || str_contains($message, 'Duplicate entry')
+            || str_contains($message, 'Integrity constraint violation');
     }
 
     // ─────────────────────────────────────────────────────────────────

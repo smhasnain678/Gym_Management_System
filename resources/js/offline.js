@@ -157,7 +157,10 @@ export function queueExpenseCreate(payload) {
  * @param {Object} payload - { member_id, member_membership_id, amount_paid, payment_date, payment_method, notes? }
  */
 export function queueFeePaymentCreate(payload) {
-    return queueAction('fee_payment_create', payload);
+    return queueAction('fee_payment_create', {
+        ...payload,
+        mutation_id: payload.mutation_id || (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : null),
+    });
 }
 
 // ─── Get all queued actions ───────────────────────────────────────────────────
