@@ -553,9 +553,13 @@
 
             {{-- Workout Plans Section --}}
             @php
+                $canViewWorkouts = auth()->user()?->isAdmin() ||
+                    (auth()->user()?->isTrainer() && auth()->user()?->hasPermission('workouts.manage') && $member->trainer_id === auth()->user()?->trainer?->id) ||
+                    (auth()->user()?->isMember() && $member->user_id === auth()->id());
                 $canManageWorkouts = auth()->user()?->isAdmin() ||
                     (auth()->user()?->isTrainer() && auth()->user()?->hasPermission('workouts.manage') && $member->trainer_id === auth()->user()?->trainer?->id);
             @endphp
+            @if($canViewWorkouts)
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                 <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between" style="background-color:#F8FAFC;">
                     <h3 class="text-base font-semibold flex items-center gap-2" style="color:#111827;">
@@ -641,12 +645,17 @@
                     </div>
                 @endif
             </div>
+            @endif
 
             {{-- Diet & Nutrition Plans Section --}}
             @php
+                $canViewDiets = auth()->user()?->isAdmin() ||
+                    (auth()->user()?->isTrainer() && auth()->user()?->hasPermission('diets.manage') && $member->trainer_id === auth()->user()?->trainer?->id) ||
+                    (auth()->user()?->isMember() && $member->user_id === auth()->id());
                 $canManageDiets = auth()->user()?->isAdmin() ||
                     (auth()->user()?->isTrainer() && auth()->user()?->hasPermission('diets.manage') && $member->trainer_id === auth()->user()?->trainer?->id);
             @endphp
+            @if($canViewDiets)
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                 <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between" style="background-color:#F8FAFC;">
                     <h3 class="text-base font-semibold flex items-center gap-2" style="color:#111827;">
@@ -729,6 +738,7 @@
                     </div>
                 @endif
             </div>
+            @endif
 
         </div>
     </div>

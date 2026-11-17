@@ -8,6 +8,7 @@ use App\Models\MemberWorkoutExercise;
 use App\Models\MemberWorkoutPlan;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class MemberWorkoutPlanController extends Controller
@@ -109,37 +110,41 @@ class MemberWorkoutPlanController extends Controller
             'exercises.*.order_index'          => 'nullable|integer|min:0',
         ]);
 
-        if ($validated['status'] === 'active') {
-            $member->workoutPlans()->where('status', 'active')->update(['status' => 'inactive']);
-        }
-
-        $workoutPlan = MemberWorkoutPlan::create([
-            'member_id'    => $member->id,
-            'created_by'   => auth()->id(),
-            'plan_name'    => $validated['plan_name'],
-            'fitness_goal' => $validated['fitness_goal'],
-            'start_date'   => $validated['start_date'],
-            'end_date'     => $validated['end_date'] ?? null,
-            'status'       => $validated['status'],
-            'notes'        => $validated['notes'] ?? null,
-        ]);
-
-        if (!empty($validated['exercises'])) {
-            foreach ($validated['exercises'] as $index => $exData) {
-                if (empty($exData['exercise_name'])) {
-                    continue;
-                }
-                MemberWorkoutExercise::create([
-                    'member_workout_plan_id' => $workoutPlan->id,
-                    'exercise_name'          => $exData['exercise_name'],
-                    'target_muscle_group'   => $exData['target_muscle_group'] ?? 'General',
-                    'sets'                   => !empty($exData['sets']) ? (int) $exData['sets'] : 3,
-                    'reps'                   => !empty($exData['reps']) ? (string) $exData['reps'] : '10',
-                    'rest_interval'          => isset($exData['rest_interval']) ? (int) $exData['rest_interval'] : null,
-                    'order_index'            => isset($exData['order_index']) ? (int) $exData['order_index'] : $index + 1,
-                ]);
+        $workoutPlan = DB::transaction(function () use ($validated, $member) {
+            if ($validated['status'] === 'active') {
+                $member->workoutPlans()->where('status', 'active')->update(['status' => 'inactive']);
             }
-        }
+
+            $workoutPlan = MemberWorkoutPlan::create([
+                'member_id'    => $member->id,
+                'created_by'   => auth()->id(),
+                'plan_name'    => $validated['plan_name'],
+                'fitness_goal' => $validated['fitness_goal'],
+                'start_date'   => $validated['start_date'],
+                'end_date'     => $validated['end_date'] ?? null,
+                'status'       => $validated['status'],
+                'notes'        => $validated['notes'] ?? null,
+            ]);
+
+            if (!empty($validated['exercises'])) {
+                foreach ($validated['exercises'] as $index => $exData) {
+                    if (empty($exData['exercise_name'])) {
+                        continue;
+                    }
+                    MemberWorkoutExercise::create([
+                        'member_workout_plan_id' => $workoutPlan->id,
+                        'exercise_name'          => $exData['exercise_name'],
+                        'target_muscle_group'   => $exData['target_muscle_group'] ?? 'General',
+                        'sets'                   => !empty($exData['sets']) ? (int) $exData['sets'] : 3,
+                        'reps'                   => !empty($exData['reps']) ? (string) $exData['reps'] : '10',
+                        'rest_interval'          => isset($exData['rest_interval']) ? (int) $exData['rest_interval'] : null,
+                        'order_index'            => isset($exData['order_index']) ? (int) $exData['order_index'] : $index + 1,
+                    ]);
+                }
+            }
+
+            return $workoutPlan;
+        });
 
         ActivityLog::create([
             'user_id'      => auth()->id(),
@@ -192,39 +197,41 @@ class MemberWorkoutPlanController extends Controller
             'exercises.*.order_index'          => 'nullable|integer|min:0',
         ]);
 
-        if ($validated['status'] === 'active' && $workoutPlan->status !== 'active') {
-            $workoutPlan->member->workoutPlans()
-                ->where('id', '!=', $workoutPlan->id)
-                ->where('status', 'active')
-                ->update(['status' => 'inactive']);
-        }
-
-        $workoutPlan->update([
-            'plan_name'    => $validated['plan_name'],
-            'fitness_goal' => $validated['fitness_goal'],
-            'start_date'   => $validated['start_date'],
-            'end_date'     => $validated['end_date'] ?? null,
-            'status'       => $validated['status'],
-            'notes'        => $validated['notes'] ?? null,
-        ]);
-
-        if (isset($validated['exercises'])) {
-            $workoutPlan->exercises()->delete();
-            foreach ($validated['exercises'] as $index => $exData) {
-                if (empty($exData['exercise_name'])) {
-                    continue;
-                }
-                MemberWorkoutExercise::create([
-                    'member_workout_plan_id' => $workoutPlan->id,
-                    'exercise_name'          => $exData['exercise_name'],
-                    'target_muscle_group'   => $exData['target_muscle_group'] ?? 'General',
-                    'sets'                   => !empty($exData['sets']) ? (int) $exData['sets'] : 3,
-                    'reps'                   => !empty($exData['reps']) ? (string) $exData['reps'] : '10',
-                    'rest_interval'          => isset($exData['rest_interval']) ? (int) $exData['rest_interval'] : null,
-                    'order_index'            => isset($exData['order_index']) ? (int) $exData['order_index'] : $index + 1,
-                ]);
+        DB::transaction(function () use ($validated, $workoutPlan) {
+            if ($validated['status'] === 'active' && $workoutPlan->status !== 'active') {
+                $workoutPlan->member->workoutPlans()
+                    ->where('id', '!=', $workoutPlan->id)
+                    ->where('status', 'active')
+                    ->update(['status' => 'inactive']);
             }
-        }
+
+            $workoutPlan->update([
+                'plan_name'    => $validated['plan_name'],
+                'fitness_goal' => $validated['fitness_goal'],
+                'start_date'   => $validated['start_date'],
+                'end_date'     => $validated['end_date'] ?? null,
+                'status'       => $validated['status'],
+                'notes'        => $validated['notes'] ?? null,
+            ]);
+
+            if (isset($validated['exercises'])) {
+                $workoutPlan->exercises()->delete();
+                foreach ($validated['exercises'] as $index => $exData) {
+                    if (empty($exData['exercise_name'])) {
+                        continue;
+                    }
+                    MemberWorkoutExercise::create([
+                        'member_workout_plan_id' => $workoutPlan->id,
+                        'exercise_name'          => $exData['exercise_name'],
+                        'target_muscle_group'   => $exData['target_muscle_group'] ?? 'General',
+                        'sets'                   => !empty($exData['sets']) ? (int) $exData['sets'] : 3,
+                        'reps'                   => !empty($exData['reps']) ? (string) $exData['reps'] : '10',
+                        'rest_interval'          => isset($exData['rest_interval']) ? (int) $exData['rest_interval'] : null,
+                        'order_index'            => isset($exData['order_index']) ? (int) $exData['order_index'] : $index + 1,
+                    ]);
+                }
+            }
+        });
 
         ActivityLog::create([
             'user_id'      => auth()->id(),

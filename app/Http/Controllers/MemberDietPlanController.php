@@ -8,6 +8,7 @@ use App\Models\MemberDietMeal;
 use App\Models\MemberDietPlan;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class MemberDietPlanController extends Controller
@@ -116,44 +117,48 @@ class MemberDietPlanController extends Controller
             'meals.*.order_index'   => 'nullable|integer|min:0',
         ]);
 
-        if ($validated['status'] === 'active') {
-            $member->dietPlans()->where('status', 'active')->update(['status' => 'inactive']);
-        }
-
-        $dietPlan = MemberDietPlan::create([
-            'member_id'       => $member->id,
-            'created_by'      => auth()->id(),
-            'plan_name'       => $validated['plan_name'],
-            'fitness_goal'    => $validated['fitness_goal'],
-            'target_calories' => $validated['target_calories'] ?? null,
-            'protein_grams'   => $validated['protein_grams'] ?? null,
-            'carbs_grams'     => $validated['carbs_grams'] ?? null,
-            'fat_grams'       => $validated['fat_grams'] ?? null,
-            'start_date'      => $validated['start_date'],
-            'end_date'        => $validated['end_date'] ?? null,
-            'status'          => $validated['status'],
-            'notes'           => $validated['notes'] ?? null,
-        ]);
-
-        if (!empty($validated['meals'])) {
-            foreach ($validated['meals'] as $index => $mealData) {
-                if (empty($mealData['meal_name'])) {
-                    continue;
-                }
-                MemberDietMeal::create([
-                    'member_diet_plan_id' => $dietPlan->id,
-                    'meal_name'           => $mealData['meal_name'],
-                    'timing'              => $mealData['timing'] ?? null,
-                    'food_items'          => $mealData['food_items'] ?? null,
-                    'portion_size'        => $mealData['portion_size'] ?? null,
-                    'calories'            => isset($mealData['calories']) ? (int) $mealData['calories'] : null,
-                    'protein_grams'       => isset($mealData['protein_grams']) ? (int) $mealData['protein_grams'] : null,
-                    'carbs_grams'         => isset($mealData['carbs_grams']) ? (int) $mealData['carbs_grams'] : null,
-                    'fat_grams'           => isset($mealData['fat_grams']) ? (int) $mealData['fat_grams'] : null,
-                    'order_index'         => isset($mealData['order_index']) ? (int) $mealData['order_index'] : $index + 1,
-                ]);
+        $dietPlan = DB::transaction(function () use ($validated, $member) {
+            if ($validated['status'] === 'active') {
+                $member->dietPlans()->where('status', 'active')->update(['status' => 'inactive']);
             }
-        }
+
+            $dietPlan = MemberDietPlan::create([
+                'member_id'       => $member->id,
+                'created_by'      => auth()->id(),
+                'plan_name'       => $validated['plan_name'],
+                'fitness_goal'    => $validated['fitness_goal'],
+                'target_calories' => $validated['target_calories'] ?? null,
+                'protein_grams'   => $validated['protein_grams'] ?? null,
+                'carbs_grams'     => $validated['carbs_grams'] ?? null,
+                'fat_grams'       => $validated['fat_grams'] ?? null,
+                'start_date'      => $validated['start_date'],
+                'end_date'        => $validated['end_date'] ?? null,
+                'status'          => $validated['status'],
+                'notes'           => $validated['notes'] ?? null,
+            ]);
+
+            if (!empty($validated['meals'])) {
+                foreach ($validated['meals'] as $index => $mealData) {
+                    if (empty($mealData['meal_name'])) {
+                        continue;
+                    }
+                    MemberDietMeal::create([
+                        'member_diet_plan_id' => $dietPlan->id,
+                        'meal_name'           => $mealData['meal_name'],
+                        'timing'              => $mealData['timing'] ?? null,
+                        'food_items'          => $mealData['food_items'] ?? null,
+                        'portion_size'        => $mealData['portion_size'] ?? null,
+                        'calories'            => isset($mealData['calories']) ? (int) $mealData['calories'] : null,
+                        'protein_grams'       => isset($mealData['protein_grams']) ? (int) $mealData['protein_grams'] : null,
+                        'carbs_grams'         => isset($mealData['carbs_grams']) ? (int) $mealData['carbs_grams'] : null,
+                        'fat_grams'           => isset($mealData['fat_grams']) ? (int) $mealData['fat_grams'] : null,
+                        'order_index'         => isset($mealData['order_index']) ? (int) $mealData['order_index'] : $index + 1,
+                    ]);
+                }
+            }
+
+            return $dietPlan;
+        });
 
         ActivityLog::create([
             'user_id'      => auth()->id(),
@@ -213,46 +218,48 @@ class MemberDietPlanController extends Controller
             'meals.*.order_index'   => 'nullable|integer|min:0',
         ]);
 
-        if ($validated['status'] === 'active' && $dietPlan->status !== 'active') {
-            $dietPlan->member->dietPlans()
-                ->where('id', '!=', $dietPlan->id)
-                ->where('status', 'active')
-                ->update(['status' => 'inactive']);
-        }
-
-        $dietPlan->update([
-            'plan_name'       => $validated['plan_name'],
-            'fitness_goal'    => $validated['fitness_goal'],
-            'target_calories' => $validated['target_calories'] ?? null,
-            'protein_grams'   => $validated['protein_grams'] ?? null,
-            'carbs_grams'     => $validated['carbs_grams'] ?? null,
-            'fat_grams'       => $validated['fat_grams'] ?? null,
-            'start_date'      => $validated['start_date'],
-            'end_date'        => $validated['end_date'] ?? null,
-            'status'          => $validated['status'],
-            'notes'           => $validated['notes'] ?? null,
-        ]);
-
-        if (isset($validated['meals'])) {
-            $dietPlan->meals()->delete();
-            foreach ($validated['meals'] as $index => $mealData) {
-                if (empty($mealData['meal_name'])) {
-                    continue;
-                }
-                MemberDietMeal::create([
-                    'member_diet_plan_id' => $dietPlan->id,
-                    'meal_name'           => $mealData['meal_name'],
-                    'timing'              => $mealData['timing'] ?? null,
-                    'food_items'          => $mealData['food_items'] ?? null,
-                    'portion_size'        => $mealData['portion_size'] ?? null,
-                    'calories'            => isset($mealData['calories']) ? (int) $mealData['calories'] : null,
-                    'protein_grams'       => isset($mealData['protein_grams']) ? (int) $mealData['protein_grams'] : null,
-                    'carbs_grams'         => isset($mealData['carbs_grams']) ? (int) $mealData['carbs_grams'] : null,
-                    'fat_grams'           => isset($mealData['fat_grams']) ? (int) $mealData['fat_grams'] : null,
-                    'order_index'         => isset($mealData['order_index']) ? (int) $mealData['order_index'] : $index + 1,
-                ]);
+        DB::transaction(function () use ($validated, $dietPlan) {
+            if ($validated['status'] === 'active' && $dietPlan->status !== 'active') {
+                $dietPlan->member->dietPlans()
+                    ->where('id', '!=', $dietPlan->id)
+                    ->where('status', 'active')
+                    ->update(['status' => 'inactive']);
             }
-        }
+
+            $dietPlan->update([
+                'plan_name'       => $validated['plan_name'],
+                'fitness_goal'    => $validated['fitness_goal'],
+                'target_calories' => $validated['target_calories'] ?? null,
+                'protein_grams'   => $validated['protein_grams'] ?? null,
+                'carbs_grams'     => $validated['carbs_grams'] ?? null,
+                'fat_grams'       => $validated['fat_grams'] ?? null,
+                'start_date'      => $validated['start_date'],
+                'end_date'        => $validated['end_date'] ?? null,
+                'status'          => $validated['status'],
+                'notes'           => $validated['notes'] ?? null,
+            ]);
+
+            if (isset($validated['meals'])) {
+                $dietPlan->meals()->delete();
+                foreach ($validated['meals'] as $index => $mealData) {
+                    if (empty($mealData['meal_name'])) {
+                        continue;
+                    }
+                    MemberDietMeal::create([
+                        'member_diet_plan_id' => $dietPlan->id,
+                        'meal_name'           => $mealData['meal_name'],
+                        'timing'              => $mealData['timing'] ?? null,
+                        'food_items'          => $mealData['food_items'] ?? null,
+                        'portion_size'        => $mealData['portion_size'] ?? null,
+                        'calories'            => isset($mealData['calories']) ? (int) $mealData['calories'] : null,
+                        'protein_grams'       => isset($mealData['protein_grams']) ? (int) $mealData['protein_grams'] : null,
+                        'carbs_grams'         => isset($mealData['carbs_grams']) ? (int) $mealData['carbs_grams'] : null,
+                        'fat_grams'           => isset($mealData['fat_grams']) ? (int) $mealData['fat_grams'] : null,
+                        'order_index'         => isset($mealData['order_index']) ? (int) $mealData['order_index'] : $index + 1,
+                    ]);
+                }
+            }
+        });
 
         ActivityLog::create([
             'user_id'      => auth()->id(),
