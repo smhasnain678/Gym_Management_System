@@ -2,7 +2,8 @@
 
 namespace App\Services;
 
-
+use App\Models\ActivityLog;
+use App\Models\FeePayment;
 use App\Models\MemberMembership;
 use Illuminate\Support\Facades\DB;
 
