@@ -28,11 +28,17 @@ class ProfileController extends Controller
     {
         $user = Auth::user();
 
-        $validated = $request->validateWithBag('updateProfile', [
+        $rules = [
             'name'  => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', 'max:150', 'unique:users,email,' . $user->id],
             'phone' => ['nullable', 'string', 'max:20'],
-        ]);
+        ];
+
+        // Member portal accounts use an immutable deterministic synthetic email.
+        if (! $user->isMember()) {
+            $rules['email'] = ['required', 'email', 'max:150', 'unique:users,email,' . $user->id];
+        }
+
+        $validated = $request->validateWithBag('updateProfile', $rules);
 
         $user->update($validated);
 
