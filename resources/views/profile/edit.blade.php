@@ -62,12 +62,21 @@
                     {{-- Email --}}
                     <div class="md:col-span-2">
                         <label for="email" class="block text-sm font-medium mb-1.5" style="color: #374151;">{{ __('Email Address') }}</label>
-                        <input id="email" name="email" type="email"
-                               value="{{ old('email', $user->email) }}"
-                               required
-                               class="w-full px-4 py-3 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:border-transparent
-                                      {{ $errors->updateProfile->has('email') ? 'border-red-400 bg-red-50' : 'border-gray-200 bg-gray-50' }}"
-                               style="--tw-ring-color: #22C55E;">
+                        @if($user->isMember())
+                            <input id="email" type="email"
+                                   value="{{ $user->email }}"
+                                   disabled
+                                   readonly
+                                   class="w-full px-4 py-3 text-sm border rounded-xl border-gray-200 bg-gray-100 text-gray-500 cursor-not-allowed">
+                            <p class="mt-1 text-xs" style="color: #6B7280;">{{ __('Member portal login email cannot be changed.') }}</p>
+                        @else
+                            <input id="email" name="email" type="email"
+                                   value="{{ old('email', $user->email) }}"
+                                   required
+                                   class="w-full px-4 py-3 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:border-transparent
+                                          {{ $errors->updateProfile->has('email') ? 'border-red-400 bg-red-50' : 'border-gray-200 bg-gray-50' }}"
+                                   style="--tw-ring-color: #22C55E;">
+                        @endif
                     </div>
                 </div>
 

@@ -179,4 +179,59 @@ class ProfileTest extends TestCase
 
         $response->assertSessionHasErrors('password', null, 'updatePassword');
     }
+
+    // -----------------------------------------------------------------------
+    // Member Synthetic Email Protection
+    // -----------------------------------------------------------------------
+
+    public function test_member_cannot_change_synthetic_email_via_profile(): void
+    {
+        $syntheticEmail = 'mem-0055@member.warmup.local';
+        $memberUser = User::factory()->create([
+            'name'      => 'Portal Member',
+            'email'     => $syntheticEmail,
+            'role'      => 'member',
+            'phone'     => '03001112233',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($memberUser)->patch(route('profile.update'), [
+            'name'  => 'Updated Member Name',
+            'email' => 'custom@example.com',
+            'phone' => '03005556677',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHasNoErrors();
+
+        $memberUser->refresh();
+        $this->assertEquals($syntheticEmail, $memberUser->email);
+        $this->assertEquals('Updated Member Name', $memberUser->name);
+        $this->assertEquals('03005556677', $memberUser->phone);
+    }
+
+    public function test_member_can_update_name_and_phone_without_email_field(): void
+    {
+        $syntheticEmail = 'mem-0056@member.warmup.local';
+        $memberUser = User::factory()->create([
+            'name'      => 'Portal Member Two',
+            'email'     => $syntheticEmail,
+            'role'      => 'member',
+            'phone'     => '03001112244',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($memberUser)->patch(route('profile.update'), [
+            'name'  => 'Renamed Member Two',
+            'phone' => '03007778899',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHasNoErrors();
+
+        $memberUser->refresh();
+        $this->assertEquals($syntheticEmail, $memberUser->email);
+        $this->assertEquals('Renamed Member Two', $memberUser->name);
+        $this->assertEquals('03007778899', $memberUser->phone);
+    }
 }

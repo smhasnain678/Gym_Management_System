@@ -34,6 +34,15 @@ class Trainer extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::deleted(function (Trainer $trainer) {
+            if ($trainer->user_id) {
+                User::where('id', $trainer->user_id)->update(['is_active' => false]);
+            }
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

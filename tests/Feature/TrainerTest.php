@@ -481,4 +481,28 @@ class TrainerTest extends TestCase
         $this->assertEquals('Expert in fitness.', $trainer->bio);
         $this->assertEquals('1990-05-15', $trainer->date_of_birth->format('Y-m-d'));
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 28. Deleting trainer deactivates linked user account
+    // ─────────────────────────────────────────────────────────────────────────
+    public function test_deleting_trainer_deactivates_linked_user(): void
+    {
+        $trainerUser = User::factory()->create([
+            'role'      => 'trainer',
+            'is_active' => true,
+        ]);
+
+        $trainer = $this->createTrainer([
+            'user_id' => $trainerUser->id,
+        ]);
+
+        $response = $this->actingAs($this->createOwner())->delete("/trainers/{$trainer->id}");
+
+        $response->assertRedirect('/trainers');
+        $this->assertDatabaseMissing('trainers', ['id' => $trainer->id]);
+        $this->assertDatabaseHas('users', [
+            'id'        => $trainerUser->id,
+            'is_active' => false,
+        ]);
+    }
 }
