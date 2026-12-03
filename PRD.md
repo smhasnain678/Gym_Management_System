@@ -11,8 +11,8 @@
 > The final repository baseline on `chore/final-polish` / `main` is **436 automated tests and 1,612 assertions with 0 failures** across 26 feature test files. This includes all baseline core features, the complete offline fee synchronization engine (`FeePaymentService`, row-level locking via `lockForUpdate`, balance recalculations, strict `Y-m-d` calendar date validation, and overpayment guards), plus all v2.1 multi-role capabilities (4-role authentication, action-level permissions, member code auth, deterministic synthetic emails, assigned record scoping, member workout and diet plans, targeted fee sync mutation deduplication, and full SQLite migration rollback).  
 > **All 436 automated tests are green with 0 failures as the final FYP submission baseline.**
 
-> **Schema & SQL Synchronization (⏳ Pending):**  
-> The `database/warmup.sql` baseline script synchronization is **pending** (not completed): `database/warmup.sql` remains frozen until exported from MySQL after running dev migrations. All 23 PHP migrations are validated against the SQLite in-memory test runner and tested for clean rollback.
+> **Schema & SQL Synchronization (✅ Completed):**  
+> The `database/warmup.sql` baseline script has been synchronized and sanitized from the post-migration MySQL export (`21` tables: `19` core app tables + `password_reset_tokens` + `migrations`, all `23` migration records across batches `1–6`, and generic seed data only). All 23 PHP migrations remain validated against the SQLite in-memory test runner and tested for clean rollback.
 
 | Field | Detail |
 |---|---|
@@ -376,9 +376,9 @@ The following capabilities were evaluated and explicitly dropped from the FYP fi
 
 ---
 
-## 11. Database Schema Evolution & Migrations 🔶
+## 11. Database Schema Evolution & Migrations ✅
 
-To support v2.1 capabilities while strictly preserving the existing 15 baseline migrations, all 8 v2.1 migration files (11 schema operations across 23 total migration files) have been executed, verified, and backed by automated rollback tests. Synchronization of `database/warmup.sql` remains **⏳ Pending** MySQL export.
+To support v2.1 capabilities while strictly preserving the existing 15 baseline migrations, all 8 v2.1 migration files (11 schema operations across 23 total migration files) have been executed, verified, and backed by automated rollback tests. Synchronization of `database/warmup.sql` is **✅ Completed**.
 
 ```
 Existing Baseline Tables (Preserved — 15 Migrations):
@@ -399,7 +399,7 @@ Completed v2.1 Schema Migrations (Executed & Verified — 8 Migrations):
   8. Create `synced_mutations` table (mutation_id CHAR(36) PRIMARY KEY, user_id, action_type, created_at).
 
 SQL Dump Synchronization:
-  - ⏳ Pending: `database/warmup.sql` export from MySQL after running dev migrations.
+  - ✅ Completed: `database/warmup.sql` synchronized and sanitized from post-migration MySQL export (21 tables, 23 migrations in batches 1-6, generic seed data only).
 ```
 
 ### Foreign-Key Deletion & SQLite Compatibility Rules:
@@ -408,8 +408,8 @@ SQL Dump Synchronization:
 2. **SQLite In-Memory Test Compatibility:**
    - Tests execute using `<env name="DB_CONNECTION" value="sqlite"/>` and `<env name="DB_DATABASE" value=":memory:"/>`.
    - Migration `down()` methods must drop foreign keys before dropping columns, wrapping constraint operations defensively to ensure clean rollbacks under SQLite.
-3. **Pending SQL File (⏳ Pending):**
-   - `database/warmup.sql` remains **pending** and has not yet been updated for v2.1; it will be exported from MySQL after running dev migrations.
+3. **Synchronized SQL File (✅ Completed):**
+   - `database/warmup.sql` has been updated for v2.1-FINAL from the post-migration MySQL export with all `21` tables (`19` core app tables + `password_reset_tokens` + `migrations`), all `23` migration rows (batches `1–6`), and sanitized generic seed data (`member_code_sequences.last_value = 0`, zero personal/dev records).
 
 ---
 
