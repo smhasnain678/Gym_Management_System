@@ -123,8 +123,8 @@
 
             {{-- Professional Details --}}
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <div class="px-6 py-5 border-b border-gray-100" style="background-color:#F8FAFC;">
-                    <h3 class="text-base font-semibold flex items-center gap-2" style="color:#111827;">
+                <div class="px-6 py-5 bg-gray-50 border-b border-gray-100">
+                    <h3 class="text-base font-semibold text-gray-900 flex items-center gap-2">
                         <i data-lucide="briefcase" class="w-5 h-5" style="color:#22C55E;"></i>
                         {{ __('Professional Details') }}
                     </h3>
@@ -163,8 +163,8 @@
 
             {{-- Assigned Members --}}
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <div class="px-6 py-5 border-b border-gray-100" style="background-color:#F8FAFC;">
-                    <h3 class="text-base font-semibold flex items-center gap-2" style="color:#111827;">
+                <div class="px-6 py-5 bg-gray-50 border-b border-gray-100">
+                    <h3 class="text-base font-semibold text-gray-900 flex items-center gap-2">
                         <i data-lucide="users" class="w-5 h-5" style="color:#22C55E;"></i>
                         {{ __('Assigned Members') }}
                     </h3>

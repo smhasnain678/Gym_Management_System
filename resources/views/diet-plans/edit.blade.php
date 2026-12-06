@@ -16,7 +16,7 @@
     </div>
 
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-100 flex items-center gap-2" style="background-color:#F8FAFC;">
+        <div class="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
             <i data-lucide="pencil" class="w-5 h-5 text-orange-500"></i>
             <h2 class="text-base font-semibold text-gray-900">
                 {{ __('Edit Diet Plan') }}: <span class="text-orange-600">{{ $dietPlan->plan_name }}</span>

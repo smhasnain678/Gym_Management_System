@@ -24,7 +24,7 @@
 
     {{-- Plan Info Card --}}
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-100 flex items-center gap-3" style="background-color:#F8FAFC;">
+        <div class="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center gap-3">
             <i data-lucide="utensils" class="w-5 h-5 text-orange-500"></i>
             <h3 class="text-base font-semibold text-gray-900">{{ $dietPlan->plan_name }}</h3>
             @if($dietPlan->status === 'active')
@@ -93,7 +93,7 @@
 
     {{-- Meals Table --}}
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-100 flex items-center gap-2" style="background-color:#F8FAFC;">
+        <div class="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
             <i data-lucide="list" class="w-5 h-5 text-orange-500"></i>
             <h3 class="text-base font-semibold text-gray-900">{{ __('Meals') }}</h3>
             <span class="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">
