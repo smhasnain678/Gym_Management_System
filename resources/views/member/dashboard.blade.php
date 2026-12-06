@@ -214,17 +214,17 @@
                     @else
                         <div class="space-y-2">
                             @foreach($activeWorkoutPlan->exercises->sortBy('order_index')->take(5) as $ex)
-                            <div class="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-xl text-xs">
-                                <div class="flex items-center gap-2">
-                                    <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[10px]">
+                            <div class="flex items-center justify-between gap-2 py-2 px-3 bg-gray-50 rounded-xl text-xs">
+                                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                                    <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[10px] shrink-0">
                                         {{ $ex->order_index }}
                                     </span>
                                     <span class="font-semibold text-gray-800">{{ $ex->exercise_name }}</span>
-                                    <span class="text-[10px] text-gray-500 px-1.5 py-0.5 bg-gray-200/60 rounded">
+                                    <span class="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 whitespace-nowrap">
                                         {{ $ex->target_muscle_group }}
                                     </span>
                                 </div>
-                                <span class="font-medium text-gray-600">
+                                <span class="font-medium text-gray-600 shrink-0 whitespace-nowrap">
                                     {{ $ex->sets }} sets × {{ $ex->reps }}
                                 </span>
                             </div>
