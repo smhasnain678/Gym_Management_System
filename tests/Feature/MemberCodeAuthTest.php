@@ -6,9 +6,15 @@ use App\Models\GymSetting;
 use App\Models\Member;
 use App\Models\Trainer;
 use App\Models\User;
+use Illuminate\Cache\FileStore;
+use Illuminate\Cache\RateLimiter as CacheRateLimiter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class MemberCodeAuthTest extends TestCase
@@ -307,6 +313,85 @@ class MemberCodeAuthTest extends TestCase
 
         $response->assertSessionHasErrors('code');
         $this->assertStringContainsString('Too many login attempts', session('errors')->first('code'));
+    }
+
+    public function test_member_card_login_and_throttling_use_file_cache_store_without_cache_table(): void
+    {
+        $this->assertFalse(Schema::hasTable('cache'));
+
+        [$member, $user] = $this->createMemberWithUser();
+
+        $originalDefault = config('cache.default');
+        $originalPath = config('cache.stores.file.path');
+        $originalLockPath = config('cache.stores.file.lock_path');
+        $tempCachePath = storage_path('framework/testing-member-cache-' . uniqid('', true));
+
+        $resetCacheAndLimiter = function (): void {
+            app()->forgetInstance('cache');
+            app()->forgetInstance('cache.store');
+            app()->forgetInstance(CacheRateLimiter::class);
+            Cache::clearResolvedInstances();
+            RateLimiter::clearResolvedInstances();
+        };
+
+        File::ensureDirectoryExists($tempCachePath);
+
+        try {
+            config([
+                'cache.default' => 'file',
+                'cache.stores.file.path' => $tempCachePath,
+                'cache.stores.file.lock_path' => $tempCachePath,
+            ]);
+            $resetCacheAndLimiter();
+
+            $this->assertInstanceOf(FileStore::class, Cache::getStore());
+
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+
+            // 5 consecutive failed attempts must write rate-limit state to the file cache store.
+            for ($i = 0; $i < 5; $i++) {
+                $this->post(route('login'), [
+                    'portal'   => 'member',
+                    'code'     => $member->code,
+                    'password' => 'wrong-pass',
+                ])->assertSessionHasErrors('code');
+            }
+
+            $throttledResponse = $this->post(route('login'), [
+                'portal'   => 'member',
+                'code'     => $member->code,
+                'password' => 'wrong-pass',
+            ]);
+
+            $throttledResponse->assertSessionHasErrors('code');
+            $this->assertStringContainsString('Too many login attempts', session('errors')->first('code'));
+            $this->assertNotEmpty(File::allFiles($tempCachePath));
+
+            RateLimiter::clear('member-login:' . strtolower($member->code) . '|127.0.0.1');
+
+            $validResponse = $this->post(route('login'), [
+                'portal'   => 'member',
+                'code'     => $member->code,
+                'password' => 'password123',
+            ]);
+
+            $validResponse->assertRedirect(route('member.dashboard'));
+            $this->assertAuthenticatedAs($user);
+
+            foreach (array_column(DB::getQueryLog(), 'query') as $sql) {
+                $this->assertDoesNotMatchRegularExpression('/\b(into|from|update|table)\s+["`\[]?(?:\w+\.)?cache\b/i', $sql);
+            }
+        } finally {
+            DB::disableQueryLog();
+            config([
+                'cache.default' => $originalDefault,
+                'cache.stores.file.path' => $originalPath,
+                'cache.stores.file.lock_path' => $originalLockPath,
+            ]);
+            $resetCacheAndLimiter();
+            File::deleteDirectory($tempCachePath);
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
