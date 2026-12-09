@@ -23,20 +23,32 @@ class OfflineSyncAdminDedupTest extends TestCase
         ]);
     }
 
-    private function createTrainer(): User
+    private function createTrainer(array $permissions = []): User
     {
-        return User::factory()->create([
+        $user = User::factory()->create([
             'role'      => 'trainer',
             'is_active' => true,
         ]);
+
+        foreach ($permissions as $permission) {
+            $user->givePermission($permission);
+        }
+
+        return $user;
     }
 
-    private function createReceptionist(): User
+    private function createReceptionist(array $permissions = [], bool $isActive = true): User
     {
-        return User::factory()->create([
+        $user = User::factory()->create([
             'role'      => 'receptionist',
-            'is_active' => true,
+            'is_active' => $isActive,
         ]);
+
+        foreach ($permissions as $permission) {
+            $user->givePermission($permission);
+        }
+
+        return $user;
     }
 
     private function createMemberUser(): User
@@ -363,5 +375,210 @@ class OfflineSyncAdminDedupTest extends TestCase
         $this->assertEquals(1, FeePayment::where('member_membership_id', $membership->id)->count());
         $this->assertEquals(1000, $membership->fresh()->paid_amount);
         $this->assertEquals(2000, $membership->fresh()->remaining_amount);
+    }
+
+    /**
+     * Helper: build a fee_payment_create sync action payload.
+     */
+    private function makeFeePaymentAction(
+        Member $member,
+        MemberMembership $membership,
+        float $amountPaid = 1000,
+        ?string $mutationId = null
+    ): array {
+        return [
+            'type' => 'fee_payment_create',
+            'data' => array_filter([
+                'mutation_id'          => $mutationId,
+                'member_id'            => $member->id,
+                'member_membership_id' => $membership->id,
+                'amount_paid'          => $amountPaid,
+                'payment_date'         => now()->toDateString(),
+                'payment_method'       => 'cash',
+            ], fn ($v) => $v !== null),
+        ];
+    }
+
+    public function test_authorized_receptionist_with_fees_collect_can_sync_offline_fee_payment(): void
+    {
+        $receptionist = $this->createReceptionist(['fees.view', 'fees.collect']);
+        [$member, $membership] = $this->createTestMembership(3000);
+        $mutationId = (string) Str::uuid();
+
+        $response = $this->actingAs($receptionist)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                $this->makeFeePaymentAction($member, $membership, 1200, $mutationId),
+            ],
+        ]);
+
+        $response->assertOk();
+        $response->assertJson([
+            'synced'    => 1,
+            'failed'    => 0,
+            'conflicts' => 0,
+            'results'   => [
+                [
+                    'type'   => 'fee_payment_create',
+                    'status' => 'success',
+                ],
+            ],
+        ]);
+
+        $this->assertDatabaseHas('fee_payments', [
+            'member_id'            => $member->id,
+            'member_membership_id' => $membership->id,
+            'amount_paid'          => 1200,
+            'receipt_number'       => null,
+        ]);
+        $this->assertEquals(1200, (float) $membership->fresh()->paid_amount);
+        $this->assertEquals(1800, (float) $membership->fresh()->remaining_amount);
+
+        $this->assertDatabaseHas('synced_mutations', [
+            'mutation_id' => $mutationId,
+            'user_id'     => $receptionist->id,
+            'action_type' => 'fee_payment_create',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => $receptionist->id,
+            'action'  => 'Fee Received',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => $receptionist->id,
+            'action'  => 'Offline Sync',
+        ]);
+    }
+
+    public function test_receptionist_duplicate_offline_fee_payment_sync_does_not_create_duplicate_payment(): void
+    {
+        $receptionist = $this->createReceptionist(['fees.collect']);
+        [$member, $membership] = $this->createTestMembership(3000);
+        $mutationId = (string) Str::uuid();
+
+        $payload = [
+            'actions' => [
+                $this->makeFeePaymentAction($member, $membership, 1000, $mutationId),
+            ],
+        ];
+
+        $first = $this->actingAs($receptionist)->postJson(route('api.offline.sync'), $payload);
+        $first->assertOk();
+        $first->assertJsonPath('synced', 1);
+
+        // Retry of the exact same queued mutation_id
+        $second = $this->actingAs($receptionist)->postJson(route('api.offline.sync'), $payload);
+        $second->assertOk();
+        $second->assertJsonPath('synced', 1);
+
+        // Also simulate duplicate mutation_id within one batch
+        $batchDup = $this->actingAs($receptionist)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                $this->makeFeePaymentAction($member, $membership, 1000, $mutationId),
+                $this->makeFeePaymentAction($member, $membership, 1000, $mutationId),
+            ],
+        ]);
+        $batchDup->assertOk();
+        $batchDup->assertJsonPath('synced', 2);
+
+        $this->assertEquals(1, FeePayment::where('member_membership_id', $membership->id)->count());
+        $this->assertEquals(1000, (float) $membership->fresh()->paid_amount);
+        $this->assertEquals(2000, (float) $membership->fresh()->remaining_amount);
+    }
+
+    public function test_unauthorized_roles_and_receptionists_without_fees_collect_are_blocked_from_offline_fee_sync(): void
+    {
+        [$member, $membership] = $this->createTestMembership(3000);
+        $action = $this->makeFeePaymentAction($member, $membership, 500, (string) Str::uuid());
+
+        $unauthorizedUsers = [
+            $this->createReceptionist([]),
+            $this->createReceptionist(['members.view', 'attendance.add', 'fees.view']),
+            $this->createReceptionist(['fees.collect'], false),
+            $this->createTrainer(['members.view', 'attendance.add']),
+            $this->createMemberUser(),
+        ];
+
+        foreach ($unauthorizedUsers as $user) {
+            $this->actingAs($user)
+                ->postJson(route('api.offline.sync'), ['actions' => [$action]])
+                ->assertForbidden();
+        }
+
+        $this->assertDatabaseCount('fee_payments', 0);
+        $this->assertEquals(0, (float) $membership->fresh()->paid_amount);
+    }
+
+    public function test_authorized_receptionist_cannot_sync_unrelated_or_admin_offline_actions(): void
+    {
+        $receptionist = $this->createReceptionist([
+            'members.view',
+            'members.create',
+            'members.edit',
+            'attendance.add',
+            'fees.view',
+            'fees.collect',
+        ]);
+        [$member, $membership] = $this->createTestMembership(3000);
+
+        $disallowedActions = [
+            ['type' => 'member_create', 'data' => ['name' => 'Blocked', 'phone' => '03009990001', 'gender' => 'male']],
+            ['type' => 'member_update', 'data' => ['id' => $member->id, 'client_updated_at' => now()->toIso8601String(), 'name' => 'Hacked']],
+            ['type' => 'member_delete', 'data' => ['id' => $member->id]],
+            ['type' => 'trainer_create', 'data' => ['name' => 'Rogue', 'phone' => '03009990002', 'gender' => 'male', 'joining_date' => now()->toDateString()]],
+            ['type' => 'trainer_update', 'data' => ['id' => 1, 'client_updated_at' => now()->toIso8601String(), 'salary' => 99999]],
+            ['type' => 'attendance_create', 'data' => ['member_id' => $member->id, 'date' => now()->toDateString()]],
+            ['type' => 'expense_create', 'data' => ['expense_category_id' => 1, 'title' => 'Unauthorized', 'amount' => 5000]],
+            ['type' => 'settings_update', 'data' => ['client_updated_at' => now()->toIso8601String(), 'gym_name' => 'Hijacked Gym']],
+            ['type' => 'unknown_action_xyz', 'data' => ['foo' => 'bar']],
+        ];
+
+        foreach ($disallowedActions as $action) {
+            $this->actingAs($receptionist)
+                ->postJson(route('api.offline.sync'), ['actions' => [$action]])
+                ->assertForbidden();
+        }
+
+        // Mixed batch containing a valid fee_payment_create + disallowed action must reject the entire batch with 403
+        $this->actingAs($receptionist)
+            ->postJson(route('api.offline.sync'), [
+                'actions' => [
+                    $this->makeFeePaymentAction($member, $membership, 500, (string) Str::uuid()),
+                    ['type' => 'member_delete', 'data' => ['id' => $member->id]],
+                ],
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('fee_payments', 0);
+        $this->assertNotSoftDeleted('members', ['id' => $member->id]);
+    }
+
+    public function test_receptionist_offline_fee_sync_rejects_overpayment_after_online_payment(): void
+    {
+        $receptionist = $this->createReceptionist(['fees.view', 'fees.collect']);
+        [$member, $membership] = $this->createTestMembership(3000);
+        $mutationId = (string) Str::uuid();
+
+        // Simulate online payment clearing the full remaining balance first
+        $onlineResponse = $this->actingAs($receptionist)->post(route('fees.pay'), [
+            'member_membership_id' => $membership->id,
+            'amount_paid'          => 3000,
+            'payment_date'         => now()->toDateString(),
+            'payment_method'       => 'cash',
+        ]);
+        $onlineResponse->assertRedirect();
+
+        // Queued offline sync for the same membership must be rejected without creating a duplicate payment
+        $offlineResponse = $this->actingAs($receptionist)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                $this->makeFeePaymentAction($member, $membership, 3000, $mutationId),
+            ],
+        ]);
+
+        $offlineResponse->assertStatus(422);
+        $offlineResponse->assertJsonPath('synced', 0);
+        $offlineResponse->assertJsonPath('failed', 1);
+        $this->assertEquals(1, FeePayment::where('member_membership_id', $membership->id)->count());
+        $this->assertEquals(3000, (float) $membership->fresh()->paid_amount);
+        $this->assertEquals(0, (float) $membership->fresh()->remaining_amount);
+        $this->assertDatabaseMissing('synced_mutations', ['mutation_id' => $mutationId]);
     }
 }

@@ -10,6 +10,7 @@ use App\Models\GymSetting;
 use App\Models\Member;
 use App\Models\SyncedMutation;
 use App\Models\Trainer;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,8 @@ class OfflineSyncController extends Controller
             'actions.*.type' => 'required|string',
             'actions.*.data' => 'required|array',
         ]);
+
+        $this->authorizeBatchActions($request->user(), $request->input('actions'));
 
         $results   = [];
         $synced    = 0;
@@ -132,6 +135,34 @@ class OfflineSyncController extends Controller
             'conflicts' => $conflicts,
             'results'   => $results,
         ], $httpStatus);
+    }
+
+    /**
+     * Enforce per-action authorization so non-admin roles cannot escalate privileges via offline batches.
+     */
+    private function authorizeBatchActions(?User $user, array $actions): void
+    {
+        if (! $user) {
+            abort(401, 'Unauthenticated.');
+        }
+
+        if ($user->isAdmin()) {
+            if (! $user->is_active) {
+                abort(403, 'Unauthorized action.');
+            }
+
+            return;
+        }
+
+        if (! $user->isReceptionist() || ! $user->hasPermission('fees.collect')) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        foreach ($actions as $action) {
+            if (($action['type'] ?? null) !== 'fee_payment_create') {
+                abort(403, 'Unauthorized action.');
+            }
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────
