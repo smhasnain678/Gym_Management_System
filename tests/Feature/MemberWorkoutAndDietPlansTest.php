@@ -981,4 +981,221 @@ class MemberWorkoutAndDietPlansTest extends TestCase
         $this->assertEquals('active', $existingActiveDiet->fresh()->status);
         $this->assertEquals('inactive', $inactiveDiet->fresh()->status);
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 7. Member Portal Muscle-Group Labels & Detail Back Navigation
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Helper: assert muscle-group pill contrast and responsive layout for a given theme.
+     */
+    private function assertWorkoutMuscleLabelsReadableInTheme(string $theme): void
+    {
+        GymSetting::first()->update(['theme' => $theme]);
+        [$memberUser, $member] = $this->createMemberWithUser();
+
+        $workoutPlan = MemberWorkoutPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Upper Body Split',
+            'fitness_goal' => 'Hypertrophy',
+            'start_date'   => now()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        $exercises = [
+            ['Bench Press', 'Chest', 1],
+            ['Overhead Press', 'Shoulders', 2],
+            ['Barbell Curl', 'Arms', 3],
+        ];
+
+        foreach ($exercises as [$name, $muscle, $order]) {
+            MemberWorkoutExercise::create([
+                'member_workout_plan_id' => $workoutPlan->id,
+                'exercise_name'          => $name,
+                'target_muscle_group'   => $muscle,
+                'sets'                   => 3,
+                'reps'                   => '10',
+                'order_index'            => $order,
+            ]);
+        }
+
+        $response = $this->actingAs($memberUser)->get(route('member.dashboard'));
+        $response->assertStatus(200);
+        $response->assertSee('data-theme="' . $theme . '"', false);
+
+        $html = $response->getContent();
+        $this->assertStringNotContainsString('bg-gray-200/60', $html);
+
+        foreach (['Chest', 'Shoulders', 'Arms'] as $muscleGroup) {
+            $response->assertSee($muscleGroup);
+            $matched = preg_match(
+                '/<span[^>]*class="([^"]*)"[^>]*>\s*' . preg_quote($muscleGroup, '/') . '\s*<\/span>/s',
+                $html,
+                $badgeMatch
+            );
+            $this->assertSame(1, $matched, "Expected badge span for {$muscleGroup}.");
+
+            $badgeClasses = preg_split('/\s+/', trim($badgeMatch[1]));
+            $this->assertContains('bg-purple-100', $badgeClasses);
+            $this->assertContains('text-purple-700', $badgeClasses);
+            $this->assertContains('rounded-full', $badgeClasses);
+            $this->assertNotContains('text-gray-500', $badgeClasses);
+            $this->assertNotContains('bg-gray-200/60', $badgeClasses);
+        }
+
+        $this->assertMatchesRegularExpression(
+            '/<div[^>]*class="[^"]*\bflex-wrap\b[^"]*"[^>]*>.*?Chest.*?<\/div>\s*<span[^>]*class="[^"]*\bshrink-0\b[^"]*"[^>]*>\s*3 sets × 10\s*<\/span>/s',
+            $html
+        );
+    }
+
+    /**
+     * Helper: create a member, workout plan, and diet plan optionally assigned to a trainer.
+     *
+     * @return array{0: User, 1: Member, 2: MemberWorkoutPlan, 3: MemberDietPlan}
+     */
+    private function createMemberPlansForNavigation(?Trainer $trainer = null): array
+    {
+        [$memberUser, $member] = $this->createMemberWithUser(
+            $trainer ? ['trainer_id' => $trainer->id] : []
+        );
+
+        $workoutPlan = MemberWorkoutPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Navigation Check Workout',
+            'fitness_goal' => 'Strength',
+            'start_date'   => now()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        MemberWorkoutExercise::create([
+            'member_workout_plan_id' => $workoutPlan->id,
+            'exercise_name'          => 'Bench Press',
+            'target_muscle_group'   => 'Chest',
+            'sets'                   => 4,
+            'reps'                   => '8',
+            'order_index'            => 1,
+        ]);
+
+        $dietPlan = MemberDietPlan::create([
+            'member_id'    => $member->id,
+            'plan_name'    => 'Navigation Check Diet',
+            'fitness_goal' => 'Strength',
+            'start_date'   => now()->toDateString(),
+            'status'       => 'active',
+        ]);
+
+        return [$memberUser, $member, $workoutPlan, $dietPlan];
+    }
+
+    /**
+     * Helper: assert expected back-link URL and text for workout and diet detail routes.
+     */
+    private function assertPlanDetailBackNavigation(
+        User $actor,
+        Member $member,
+        MemberWorkoutPlan $workoutPlan,
+        MemberDietPlan $dietPlan,
+        string $expectedUrl,
+        string $expectedLabel,
+        string $forbiddenUrl,
+        string $forbiddenLabel,
+        array $query = []
+    ): void {
+        foreach ([
+            route('workout-plans.show', array_merge(['workoutPlan' => $workoutPlan], $query)),
+            route('diet-plans.show', array_merge(['dietPlan' => $dietPlan], $query)),
+        ] as $detailUrl) {
+            $response = $this->actingAs($actor)->get($detailUrl);
+            $response->assertStatus(200);
+
+            $html = $response->getContent();
+            $this->assertMatchesRegularExpression(
+                '/<a\s+href="' . preg_quote($expectedUrl, '/') . '"[^>]*>(?:(?!<\/a>).)*?' . preg_quote($expectedLabel, '/') . '\s*<\/a>/s',
+                $html
+            );
+
+            $response->assertDontSee('href="' . $forbiddenUrl . '"', false);
+            $response->assertDontSee($forbiddenLabel);
+
+            if (str_contains($detailUrl, '/workout-plans/')) {
+                $this->assertMatchesRegularExpression(
+                    '/<span[^>]*class="[^"]*\bbg-purple-100\b[^"]*\btext-purple-700\b[^"]*\bwhitespace-nowrap\b[^"]*"[^>]*>\s*Chest\s*<\/span>/s',
+                    $html
+                );
+            }
+        }
+    }
+
+    public function test_member_dashboard_workout_muscle_group_labels_use_readable_high_contrast_badges_in_dark_theme(): void
+    {
+        $this->assertWorkoutMuscleLabelsReadableInTheme('dark');
+    }
+
+    public function test_member_dashboard_workout_muscle_group_labels_use_readable_high_contrast_badges_in_light_theme(): void
+    {
+        $this->assertWorkoutMuscleLabelsReadableInTheme('light');
+    }
+
+    public function test_member_plan_detail_back_links_navigate_to_member_dashboard_and_keep_members_show_blocked(): void
+    {
+        [$memberUser, $member, $workoutPlan, $dietPlan] = $this->createMemberPlansForNavigation();
+
+        $this->assertPlanDetailBackNavigation(
+            $memberUser,
+            $member,
+            $workoutPlan,
+            $dietPlan,
+            route('member.dashboard'),
+            'Back to Dashboard',
+            route('members.show', $member),
+            'Back to Member',
+            ['return_to' => route('members.show', $member)]
+        );
+
+        $this->actingAs($memberUser)->get(route('member.dashboard'))->assertStatus(200);
+        $this->actingAs($memberUser)->get(route('members.show', $member))->assertStatus(403);
+    }
+
+    public function test_admin_and_authorized_trainer_preserve_back_to_member_navigation_on_plan_details(): void
+    {
+        $admin = $this->createAdmin();
+        [$trainerUser, $trainer] = $this->createTrainerUser(['members.view', 'workouts.manage', 'diets.manage']);
+        [, $member, $workoutPlan, $dietPlan] = $this->createMemberPlansForNavigation($trainer);
+
+        foreach ([$admin, $trainerUser] as $staffUser) {
+            $this->assertPlanDetailBackNavigation(
+                $staffUser,
+                $member,
+                $workoutPlan,
+                $dietPlan,
+                route('members.show', $member),
+                'Back to Member',
+                route('member.dashboard'),
+                'Back to Dashboard'
+            );
+
+            $this->actingAs($staffUser)->get(route('members.show', $member))->assertStatus(200);
+        }
+    }
+
+    public function test_trainer_without_members_view_navigates_back_to_trainer_dashboard_from_plan_details(): void
+    {
+        [$trainerUser, $trainer] = $this->createTrainerUser(['workouts.manage', 'diets.manage']);
+        [, $member, $workoutPlan, $dietPlan] = $this->createMemberPlansForNavigation($trainer);
+
+        $this->assertPlanDetailBackNavigation(
+            $trainerUser,
+            $member,
+            $workoutPlan,
+            $dietPlan,
+            route('trainer.dashboard'),
+            'Back to Dashboard',
+            route('members.show', $member),
+            'Back to Member'
+        );
+
+        $this->actingAs($trainerUser)->get(route('trainer.dashboard'))->assertStatus(200);
+        $this->actingAs($trainerUser)->get(route('members.show', $member))->assertStatus(403);
+    }
 }

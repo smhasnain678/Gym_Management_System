@@ -124,6 +124,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/fees/pay',                 [FeeController::class, 'pay'])->middleware('permission:fees.collect')->name('fees.pay');
     Route::get('/fees/receipt/{payment}',    [FeeController::class, 'receipt'])->name('fees.receipt');
 
+    // Offline Sync API (Admin full sync; Receptionist with fees.collect for fee_payment_create only)
+    Route::post('/api/offline/sync', [OfflineSyncController::class, 'sync'])
+        ->middleware(['role:admin,receptionist', 'permission:fees.collect'])
+        ->name('api.offline.sync');
+
     // Workout Plans (Admin & Trainers with workouts.manage; Members read-only own)
     Route::get('workout-plans',                                [MemberWorkoutPlanController::class, 'index'])->name('workout-plans.index');
     Route::get('members/{member}/workout-plans/create',        [MemberWorkoutPlanController::class, 'create'])->name('members.workout-plans.create');
@@ -188,8 +193,5 @@ Route::middleware('auth')->group(function () {
         // Expense Management
         Route::resource('expenses', ExpenseController::class)->except(['show']);
         Route::post('expense-categories', [ExpenseCategoryController::class, 'store'])->name('expense-categories.store');
-
-        // Offline Sync API (Admin Lockdown)
-        Route::post('/api/offline/sync', [OfflineSyncController::class, 'sync'])->name('api.offline.sync');
     });
 });

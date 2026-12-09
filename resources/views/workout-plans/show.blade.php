@@ -8,12 +8,7 @@
 
     {{-- Back & Actions row --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-2">
-        <a href="{{ route('members.show', $workoutPlan->member) }}"
-           class="inline-flex items-center gap-1.5 text-sm transition-colors hover:opacity-70"
-           style="color:#22C55E;">
-            <i data-lucide="arrow-left" class="w-4 h-4"></i>
-            {{ __('Back to Member') }}
-        </a>
+        <x-plan-back-link :member="$workoutPlan->member" />
         @if(auth()->user()?->isAdmin() || auth()->user()?->hasPermission('workouts.manage'))
         <a href="{{ route('workout-plans.edit', $workoutPlan) }}"
            class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-xl border border-gray-200 bg-white hover:bg-gray-50 transition-colors text-gray-700">
@@ -25,7 +20,7 @@
 
     {{-- Plan Info Card --}}
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-100 flex items-center gap-3" style="background-color:#F8FAFC;">
+        <div class="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center gap-3">
             <i data-lucide="dumbbell" class="w-5 h-5 text-green-500"></i>
             <h3 class="text-base font-semibold text-gray-900">{{ $workoutPlan->plan_name }}</h3>
             @if($workoutPlan->status === 'active')
@@ -71,7 +66,7 @@
 
     {{-- Exercises Table --}}
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-100 flex items-center gap-2" style="background-color:#F8FAFC;">
+        <div class="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
             <i data-lucide="list" class="w-5 h-5 text-green-500"></i>
             <h3 class="text-base font-semibold text-gray-900">{{ __('Exercises') }}</h3>
             <span class="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700">
@@ -102,7 +97,7 @@
                         <td class="px-6 py-3 text-gray-400 text-xs font-mono">{{ $exercise->order_index }}</td>
                         <td class="px-6 py-3 font-medium text-gray-900">{{ $exercise->exercise_name }}</td>
                         <td class="px-6 py-3 text-gray-600">
-                            <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-100 text-purple-700">
+                            <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 whitespace-nowrap">
                                 {{ $exercise->target_muscle_group }}
                             </span>
                         </td>

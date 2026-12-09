@@ -648,6 +648,90 @@ class RoleDashboardsAndScopingTest extends TestCase
         $response->assertDontSee('Net Profit');
     }
 
+    /**
+     * Assert section card headers use theme-mapped classes rather than fixed light styles or light-on-light contrast.
+     */
+    private function assertThemeAwareCardHeaders(string $html, int $minHeaderCount = 1): void
+    {
+        $this->assertDoesNotMatchRegularExpression('/background-color:\s*#(?:f8fafc|f9fafb|fff(?:fff)?)/i', $html);
+        $this->assertDoesNotMatchRegularExpression(
+            '/<div[^>]*class="[^"]*(?:\bbg-white\b|\bbg-gray-50\b)[^"]*\btext-white\b|<h[1-6][^>]*class="[^"]*\btext-white\b/',
+            $html
+        );
+
+        $matches = preg_match_all(
+            '/<div[^>]*class="[^"]*\bbg-gray-50\b[^"]*\bborder-b\b[^"]*"[^>]*>\s*<h3[^>]*class="[^"]*\btext-gray-900\b[^"]*"/',
+            $html
+        );
+        $this->assertGreaterThanOrEqual($minHeaderCount, $matches);
+    }
+
+    public function test_member_dashboard_renders_section_titles_with_theme_aware_card_headers(): void
+    {
+        GymSetting::first()->update(['theme' => 'dark']);
+        [$memberUser] = $this->createMemberWithUser();
+
+        $response = $this->actingAs($memberUser)->get(route('member.dashboard'));
+        $response->assertStatus(200);
+        $response->assertSee('data-theme="dark"', false);
+
+        foreach ([
+            'Recent Check-ins',
+            'Fee Payments & Receipts',
+            'Active Workout Routine',
+            'Active Diet Schedule',
+        ] as $title) {
+            $response->assertSee($title);
+        }
+
+        $this->assertThemeAwareCardHeaders($response->getContent(), 4);
+    }
+
+    public function test_member_dashboard_renders_section_titles_in_light_theme_with_theme_aware_card_headers(): void
+    {
+        GymSetting::first()->update(['theme' => 'light']);
+        [$memberUser] = $this->createMemberWithUser();
+
+        $response = $this->actingAs($memberUser)->get(route('member.dashboard'));
+        $response->assertStatus(200);
+        $response->assertSee('data-theme="light"', false);
+
+        foreach ([
+            'Recent Check-ins',
+            'Fee Payments & Receipts',
+            'Active Workout Routine',
+            'Active Diet Schedule',
+        ] as $title) {
+            $response->assertSee($title);
+        }
+
+        $this->assertThemeAwareCardHeaders($response->getContent(), 4);
+    }
+
+    public function test_trainer_staff_dashboards_and_member_details_use_theme_aware_card_headers(): void
+    {
+        GymSetting::first()->update(['theme' => 'dark']);
+        $admin = $this->createAdmin();
+        [$trainerUser] = $this->createTrainerUser();
+        $receptionist = $this->createReceptionistUser();
+        [, $member] = $this->createMemberWithUser();
+
+        foreach ([
+            [$trainerUser, route('trainer.dashboard'), ['Recent Assigned Members'], 1],
+            [$receptionist, route('staff.dashboard'), ["Today's Recent Check-ins"], 1],
+            [$admin, route('members.show', $member), ['Member Portal Account', 'Current Membership', 'Workout Plans', 'Diet & Nutrition Plans'], 3],
+        ] as [$user, $url, $titles, $minHeaders]) {
+            $response = $this->actingAs($user)->get($url);
+            $response->assertStatus(200);
+
+            foreach ($titles as $title) {
+                $response->assertSee($title);
+            }
+
+            $this->assertThemeAwareCardHeaders($response->getContent(), $minHeaders);
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // 9. Trainer receipt scoping
     // ─────────────────────────────────────────────────────────────────────────

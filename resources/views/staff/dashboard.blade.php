@@ -75,7 +75,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {{-- Recent Check-ins today --}}
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between" style="background-color: #F8FAFC;">
+            <div class="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
                 <h3 class="text-base font-semibold text-gray-900 flex items-center gap-2">
                     <i data-lucide="activity" class="w-5 h-5 text-emerald-500"></i>
                     {{ __("Today's Recent Check-ins") }}
