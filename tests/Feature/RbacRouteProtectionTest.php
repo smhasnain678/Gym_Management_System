@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\ExpenseCategory;
 use App\Models\GymSetting;
+use App\Models\MemberMembership;
+use App\Models\Notification;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -91,6 +93,33 @@ class RbacRouteProtectionTest extends TestCase
         }
     }
 
+    public function test_non_admin_cannot_access_notification_routes_or_api(): void
+    {
+        $notification = Notification::create([
+            'type'            => 'pending_fee',
+            'notifiable_type' => MemberMembership::class,
+            'notifiable_id'   => 1,
+            'title'           => 'Pending Fee Alert',
+            'message'         => 'Private Fee Balance',
+            'is_read'         => false,
+        ]);
+
+        $trainer = User::factory()->create(['role' => 'trainer', 'is_active' => true]);
+        $receptionist = User::factory()->create(['role' => 'receptionist', 'is_active' => true]);
+        $receptionist->givePermission('fees.view');
+        $receptionist->givePermission('members.view');
+        $member = User::factory()->create(['role' => 'member', 'is_active' => true]);
+
+        foreach ([$trainer, $receptionist, $member] as $user) {
+            $this->actingAs($user)->get(route('notifications.index'))->assertStatus(403);
+            $this->actingAs($user)->post(route('notifications.mark-all-read'))->assertStatus(403);
+            $this->actingAs($user)->post(route('notifications.mark-read', $notification))->assertStatus(403);
+            $this->actingAs($user)->getJson(route('api.notifications.unread-count'))->assertStatus(403);
+        }
+
+        $this->assertFalse($notification->fresh()->is_read);
+    }
+
     public function test_admin_can_access_protected_routes(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
@@ -99,6 +128,8 @@ class RbacRouteProtectionTest extends TestCase
         $this->actingAs($admin)->get(route('reports.index'))->assertStatus(200);
         $this->actingAs($admin)->get(route('settings.index'))->assertStatus(200);
         $this->actingAs($admin)->get(route('activity-logs.index'))->assertStatus(200);
+        $this->actingAs($admin)->get(route('notifications.index'))->assertStatus(200);
+        $this->actingAs($admin)->getJson(route('api.notifications.unread-count'))->assertStatus(200);
     }
 
     public function test_migrations_rollback_and_reapply_safely(): void

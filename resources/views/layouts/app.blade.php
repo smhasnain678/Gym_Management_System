@@ -287,11 +287,13 @@
                     <span id="network-status-text">Online</span>
                 </div>
 
+                @if(auth()->user()?->isAdmin())
                 <!-- Notifications bell -->
                 <a href="{{ route('notifications.index') }}" class="relative p-2 rounded-xl hover:bg-gray-100" style="color: #6B7280;">
                     <i data-lucide="bell" class="w-5 h-5"></i>
                     <span id="notification-badge" style="display:none; position:absolute; top:0; right:0; transform:translate(25%,-25%); background-color:#EF4444; color:#fff; font-size:10px; font-weight:700; line-height:1; min-width:20px; height:20px; padding:0 4px; border-radius:10px; border:2px solid #fff; align-items:center; justify-content:center; white-space:nowrap; box-sizing:border-box;"></span>
                 </a>
+                @endif
             </div>
         </header>
 
@@ -353,12 +355,14 @@
                 });
             }
 
+            @if(auth()->user()?->isAdmin())
             // Fetch Notification Count
             function fetchNotificationCount() {
                 fetch('/api/notifications/unread-count')
                     .then(response => response.json())
                     .then(data => {
                         const badge = document.getElementById('notification-badge');
+                        if (!badge) return;
                         if (data.count > 0) {
                             badge.textContent = data.count > 99 ? '99+' : data.count;
                             badge.style.display = 'flex';
@@ -371,6 +375,7 @@
             fetchNotificationCount();
             // Poll every 60 seconds
             setInterval(fetchNotificationCount, 60000);
+            @endif
             // Global Search Logic
             const searchInput = document.getElementById('global-search');
             const searchResults = document.getElementById('search-results');
