@@ -260,4 +260,483 @@ class ExpenseTest extends TestCase
             'subject_type' => Expense::class,
         ]);
     }
+
+    public function test_malformed_month_on_expense_index_falls_back_safely_to_current_month(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        Expense::create([
+            'title'               => 'Current Month Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 175.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ]);
+        Expense::create([
+            'title'               => 'Previous Month Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 425.00,
+            'expense_date'        => now()->startOfMonth()->subDay()->format('Y-m-d'),
+        ]);
+
+        foreach (['invalid', '2026-13', '0000-01', '2026-00'] as $badMonth) {
+            $response = $this->actingAs($owner)->get('/expenses?month=' . urlencode($badMonth));
+            $response->assertStatus(200);
+            $response->assertViewHas('month', now()->format('Y-m'));
+            $response->assertSee('Current Month Expense');
+            $response->assertDontSee('Previous Month Expense');
+            $response->assertSee('175.00');
+        }
+    }
+
+    public function test_malformed_month_on_expense_report_falls_back_safely_to_current_month(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        Expense::create([
+            'title'               => 'Current Report Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 210.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ]);
+        Expense::create([
+            'title'               => 'Old Report Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 990.00,
+            'expense_date'        => now()->startOfMonth()->subDay()->format('Y-m-d'),
+        ]);
+
+        $response = $this->actingAs($owner)->get(route('reports.expenses', ['month' => 'not-a-month']));
+        $response->assertStatus(200);
+        $response->assertViewHas('totalExpenses', 210);
+        $response->assertViewHas('expenseCount', 1);
+        $response->assertSee('Current Report Expense');
+        $response->assertDontSee('Old Report Expense');
+    }
+
+    public function test_category_store_redirect_normalizes_malformed_month(): void
+    {
+        $owner = $this->owner();
+
+        $response = $this->actingAs($owner)->post(route('expense-categories.store'), [
+            'name'  => 'Internet',
+            'month' => 'invalid-month',
+        ]);
+
+        $response->assertRedirect(route('expenses.index', ['month' => now()->format('Y-m')]));
+        $this->assertDatabaseHas('expense_categories', ['name' => 'Internet']);
+    }
+
+    public function test_month_with_trailing_newline_is_rejected_and_falls_back_to_current_month(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        Expense::create([
+            'title'               => 'Current Month Newline Check',
+            'expense_category_id' => $category->id,
+            'amount'              => 150.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ]);
+        Expense::create([
+            'title'               => 'June Newline Check',
+            'expense_category_id' => $category->id,
+            'amount'              => 300.00,
+            'expense_date'        => '2026-06-15',
+        ]);
+
+        $monthWithNewline = "2026-06\n";
+
+        $indexRequest = \Illuminate\Http\Request::create('/expenses', 'GET', ['month' => $monthWithNewline]);
+        $indexResponse = app(\App\Http\Controllers\ExpenseController::class)->index($indexRequest);
+        $this->assertSame(now()->format('Y-m'), $indexResponse->getData()['month']);
+        $this->assertEquals(150.00, (float) $indexResponse->getData()['totalMonthlyExpenses']);
+
+        $reportRequest = \Illuminate\Http\Request::create('/reports/expenses', 'GET', ['month' => $monthWithNewline]);
+        $reportResponse = app(\App\Http\Controllers\ReportController::class)->expenses($reportRequest);
+        $this->assertEquals(150.00, (float) $reportResponse->getData()['totalExpenses']);
+        $this->assertSame(1, $reportResponse->getData()['expenseCount']);
+
+        $this->actingAs($owner);
+        $categoryRequest = \Illuminate\Http\Request::create('/expense-categories', 'POST', [
+            'name'  => 'Newline Redirect Category',
+            'month' => $monthWithNewline,
+        ]);
+        $categoryRedirect = app(\App\Http\Controllers\ExpenseCategoryController::class)->store($categoryRequest);
+        $this->assertSame(
+            route('expenses.index', ['month' => now()->format('Y-m')]),
+            $categoryRedirect->getTargetUrl()
+        );
+    }
+
+    public function test_filter_and_category_breakdown_stay_consistent_and_never_exceed_100_percent(): void
+    {
+        $owner = $this->owner();
+        $rent = ExpenseCategory::where('name', 'Rent')->first();
+        $utilities = ExpenseCategory::where('name', 'Utilities')->first();
+
+        Expense::create([
+            'title'               => 'Gym Floor Rent',
+            'paid_to'             => 'Main Landlord',
+            'expense_category_id' => $rent->id,
+            'amount'              => 1000.00,
+            'expense_date'        => '2026-06-10',
+        ]);
+        Expense::create([
+            'title'               => 'Electric Bill',
+            'paid_to'             => 'Power Corp',
+            'expense_category_id' => $utilities->id,
+            'amount'              => 200.00,
+            'expense_date'        => '2026-06-15',
+        ]);
+
+        // Filter by category
+        $byCategory = $this->actingAs($owner)->get('/expenses?month=2026-06&category=' . $utilities->id);
+        $byCategory->assertStatus(200);
+        $byCategory->assertViewHas('totalMonthlyExpenses', 200);
+        $byCategory->assertViewHas('expenseCount', 1);
+        $breakdown = $byCategory->viewData('categoryBreakdown');
+        $this->assertCount(1, $breakdown);
+        $this->assertEquals('Utilities', $breakdown->first()->name);
+        $this->assertEquals(200.00, (float) $breakdown->first()->total);
+        $byCategory->assertSee('width: 100%;', false);
+
+        // Filter by search
+        $bySearch = $this->actingAs($owner)->get('/expenses?month=2026-06&search=Power');
+        $bySearch->assertStatus(200);
+        $bySearch->assertViewHas('totalMonthlyExpenses', 200);
+        $bySearch->assertViewHas('expenseCount', 1);
+        $searchBreakdown = $bySearch->viewData('categoryBreakdown');
+        $this->assertCount(1, $searchBreakdown);
+        $this->assertEquals('Utilities', $searchBreakdown->first()->name);
+        $bySearch->assertSee('Electric Bill');
+        $bySearch->assertDontSee('Gym Floor Rent');
+    }
+
+    public function test_month_selector_preserves_search_and_category_filters(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        $response = $this->actingAs($owner)->get("/expenses?month=2026-06&search=Electric&category={$category->id}");
+        $response->assertStatus(200);
+        $response->assertSee('<input type="hidden" name="search" value="Electric">', false);
+        $response->assertSee('<input type="hidden" name="category" value="' . $category->id . '">', false);
+        $response->assertSee('<input type="hidden" name="month" value="2026-06">', false);
+    }
+
+    public function test_expense_index_renders_modals_inside_content_and_uses_delete_modal(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        $expense = Expense::create([
+            'title'               => 'Water <script>alert(1)</script>',
+            'expense_category_id' => $category->id,
+            'amount'              => 85.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ]);
+
+        $response = $this->actingAs($owner)->get('/expenses');
+        $response->assertStatus(200);
+        $html = $response->getContent();
+
+        $doctypePos = strpos($html, '<!DOCTYPE html>');
+        $modalPos = strpos($html, 'id="add-category-modal"');
+        $deleteModalPos = strpos($html, 'id="delete-modal"');
+        $mainPos = strpos($html, '<main');
+        $mainEndPos = strrpos($html, '</main>');
+
+        $this->assertNotFalse($doctypePos);
+        $this->assertNotFalse($modalPos);
+        $this->assertNotFalse($deleteModalPos);
+        $this->assertNotFalse($mainPos);
+        $this->assertNotFalse($mainEndPos);
+        $this->assertGreaterThan($mainPos, $modalPos);
+        $this->assertLessThan($mainEndPos, $modalPos);
+        $this->assertGreaterThan($mainPos, $deleteModalPos);
+        $this->assertLessThan($mainEndPos, $deleteModalPos);
+
+        // No redundant autofocus inside hidden category modal
+        $this->assertStringNotContainsString('autofocus', substr($html, $modalPos, 1500));
+
+        // Raw confirm() removed in favor of shared delete modal
+        $this->assertStringNotContainsString('onsubmit="return confirm(', $html);
+        $this->assertStringContainsString('openDeleteModal(this.dataset.url, this.dataset.title, this.dataset.message)', $html);
+        $this->assertStringContainsString(route('expenses.destroy', $expense), $html);
+        // Ensure title inside data-message is escaped against script injection
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
+    }
+
+    public function test_receipt_upload_indicator_replace_and_removal_work(): void
+    {
+        Storage::fake('public');
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        $firstFile = UploadedFile::fake()->image('receipt1.png');
+        $this->actingAs($owner)->post('/expenses', [
+            'title'               => 'Receipted Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 120.00,
+            'expense_date'        => now()->format('Y-m-d'),
+            'receipt_image'       => $firstFile,
+        ])->assertRedirect('/expenses');
+
+        $expense = Expense::where('title', 'Receipted Expense')->firstOrFail();
+        $this->assertNotNull($expense->receipt_image);
+        Storage::disk('public')->assertExists($expense->receipt_image);
+
+        // Index shows a valid receipt link
+        $indexResponse = $this->actingAs($owner)->get('/expenses');
+        $indexResponse->assertStatus(200);
+        $indexResponse->assertSee(Storage::disk('public')->url($expense->receipt_image), false);
+
+        // Replace receipt
+        $oldPath = $expense->receipt_image;
+        $secondFile = UploadedFile::fake()->image('receipt2.png');
+        $this->actingAs($owner)->put("/expenses/{$expense->id}", [
+            'title'               => 'Receipted Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 125.00,
+            'expense_date'        => now()->format('Y-m-d'),
+            'receipt_image'       => $secondFile,
+        ])->assertRedirect('/expenses');
+
+        $expense->refresh();
+        $this->assertNotEquals($oldPath, $expense->receipt_image);
+        Storage::disk('public')->assertMissing($oldPath);
+        Storage::disk('public')->assertExists($expense->receipt_image);
+
+        // Update without uploading or removing keeps current receipt
+        $keptPath = $expense->receipt_image;
+        $this->actingAs($owner)->put("/expenses/{$expense->id}", [
+            'title'               => 'Receipted Expense Kept',
+            'expense_category_id' => $category->id,
+            'amount'              => 130.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ])->assertRedirect('/expenses');
+
+        $expense->refresh();
+        $this->assertEquals($keptPath, $expense->receipt_image);
+        Storage::disk('public')->assertExists($keptPath);
+
+        // Uploading a new receipt takes precedence over remove_receipt=1
+        $thirdFile = UploadedFile::fake()->image('receipt3.png');
+        $this->actingAs($owner)->put("/expenses/{$expense->id}", [
+            'title'               => 'Receipted Expense Replaced Again',
+            'expense_category_id' => $category->id,
+            'amount'              => 135.00,
+            'expense_date'        => now()->format('Y-m-d'),
+            'receipt_image'       => $thirdFile,
+            'remove_receipt'      => '1',
+        ])->assertRedirect('/expenses');
+
+        $expense->refresh();
+        Storage::disk('public')->assertMissing($keptPath);
+        Storage::disk('public')->assertExists($expense->receipt_image);
+
+        // Remove receipt without replacement
+        $toRemovePath = $expense->receipt_image;
+        $this->actingAs($owner)->put("/expenses/{$expense->id}", [
+            'title'               => 'Receipted Expense Cleared',
+            'expense_category_id' => $category->id,
+            'amount'              => 135.00,
+            'expense_date'        => now()->format('Y-m-d'),
+            'remove_receipt'      => '1',
+        ])->assertRedirect('/expenses');
+
+        $expense->refresh();
+        $this->assertNull($expense->receipt_image);
+        Storage::disk('public')->assertMissing($toRemovePath);
+    }
+
+    public function test_missing_receipt_file_does_not_render_broken_link(): void
+    {
+        Storage::fake('public');
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        $expense = Expense::create([
+            'title'               => 'Missing Receipt Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 45.00,
+            'expense_date'        => now()->format('Y-m-d'),
+            'receipt_image'       => 'receipts/does-not-exist.png',
+        ]);
+
+        $indexResponse = $this->actingAs($owner)->get('/expenses');
+        $indexResponse->assertStatus(200);
+        $indexResponse->assertSee('Missing');
+        $indexResponse->assertDontSee(Storage::disk('public')->url($expense->receipt_image), false);
+    }
+
+    public function test_delete_expense_removes_receipt_file_and_logs_activity(): void
+    {
+        Storage::fake('public');
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        $path = UploadedFile::fake()->image('to-delete.png')->store('receipts', 'public');
+        $expense = Expense::create([
+            'title'               => 'Delete With Receipt',
+            'expense_category_id' => $category->id,
+            'amount'              => 75.00,
+            'expense_date'        => now()->format('Y-m-d'),
+            'receipt_image'       => $path,
+        ]);
+
+        Storage::disk('public')->assertExists($path);
+
+        $this->actingAs($owner)->delete("/expenses/{$expense->id}")
+            ->assertRedirect('/expenses');
+
+        $this->assertDatabaseMissing('expenses', ['id' => $expense->id]);
+        Storage::disk('public')->assertMissing($path);
+        $this->assertDatabaseHas('activity_logs', [
+            'action'       => 'Expense Deleted',
+            'subject_type' => Expense::class,
+            'subject_id'   => $expense->id,
+        ]);
+    }
+
+    public function test_delete_expense_rolls_back_and_keeps_receipt_if_activity_log_fails(): void
+    {
+        Storage::fake('public');
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        $path = UploadedFile::fake()->image('keep-on-fail.png')->store('receipts', 'public');
+        $expense = Expense::create([
+            'title'               => 'Transactional Delete',
+            'expense_category_id' => $category->id,
+            'amount'              => 90.00,
+            'expense_date'        => now()->format('Y-m-d'),
+            'receipt_image'       => $path,
+        ]);
+
+        $eventName = 'eloquent.creating: ' . ActivityLog::class;
+        \Illuminate\Support\Facades\Event::listen($eventName, function () {
+            throw new \RuntimeException('Simulated audit failure');
+        });
+
+        try {
+            $this->withoutExceptionHandling()
+                ->actingAs($owner)
+                ->delete("/expenses/{$expense->id}");
+            $this->fail('Expected RuntimeException was not thrown.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Simulated audit failure', $e->getMessage());
+        } finally {
+            \Illuminate\Support\Facades\Event::forget($eventName);
+        }
+
+        $this->assertDatabaseHas('expenses', ['id' => $expense->id]);
+        Storage::disk('public')->assertExists($path);
+    }
+
+    public function test_invalid_receipt_types_and_oversized_files_are_rejected(): void
+    {
+        Storage::fake('public');
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        $expense = Expense::create([
+            'title'               => 'Existing Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 50.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ]);
+
+        $invalidFiles = [
+            UploadedFile::fake()->create('notes.txt', 10, 'text/plain'),
+            UploadedFile::fake()->create('vector.svg', 10, 'image/svg+xml'),
+            UploadedFile::fake()->create('huge.png', 5121, 'image/png'),
+        ];
+
+        foreach ($invalidFiles as $file) {
+            $this->actingAs($owner)->post('/expenses', [
+                'title'               => 'Bad Receipt Store',
+                'expense_category_id' => $category->id,
+                'amount'              => 50.00,
+                'expense_date'        => now()->format('Y-m-d'),
+                'receipt_image'       => $file,
+            ])->assertSessionHasErrors('receipt_image');
+
+            $this->actingAs($owner)->put("/expenses/{$expense->id}", [
+                'title'               => 'Bad Receipt Update',
+                'expense_category_id' => $category->id,
+                'amount'              => 50.00,
+                'expense_date'        => now()->format('Y-m-d'),
+                'receipt_image'       => $file,
+            ])->assertSessionHasErrors('receipt_image');
+        }
+    }
+
+    public function test_amount_exceeding_decimal_column_max_is_rejected(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+
+        $expense = Expense::create([
+            'title'               => 'Amount Check',
+            'expense_category_id' => $category->id,
+            'amount'              => 100.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ]);
+
+        $this->actingAs($owner)->post('/expenses', [
+            'title'               => 'Too Large',
+            'expense_category_id' => $category->id,
+            'amount'              => 100000000.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ])->assertSessionHasErrors('amount');
+
+        $this->actingAs($owner)->put("/expenses/{$expense->id}", [
+            'title'               => 'Too Large Update',
+            'expense_category_id' => $category->id,
+            'amount'              => 100000000.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ])->assertSessionHasErrors('amount');
+
+        $this->actingAs($owner)->post('/expenses', [
+            'title'               => 'Exact Max Amount',
+            'expense_category_id' => $category->id,
+            'amount'              => 99999999.99,
+            'expense_date'        => now()->format('Y-m-d'),
+        ])->assertRedirect('/expenses');
+
+        $this->assertDatabaseHas('expenses', [
+            'title'  => 'Exact Max Amount',
+            'amount' => 99999999.99,
+        ]);
+    }
+
+    public function test_create_expense_offline_banner_uses_text_content_and_non_admins_are_blocked(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::first();
+        $expense = Expense::create([
+            'title'               => 'Protected Expense',
+            'expense_category_id' => $category->id,
+            'amount'              => 40.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ]);
+
+        $createPage = $this->actingAs($owner)->get(route('expenses.create'));
+        $createPage->assertStatus(200);
+        $createPage->assertSee('messageEl.textContent = message;', false);
+        $createPage->assertDontSee("'<span>' + message + '</span>'", false);
+
+        foreach (['trainer', 'receptionist', 'member'] as $role) {
+            $user = User::factory()->create(['role' => $role, 'is_active' => true]);
+            $this->actingAs($user)->get(route('expenses.create'))->assertStatus(403);
+            $this->actingAs($user)->get(route('expenses.edit', $expense))->assertStatus(403);
+            $this->actingAs($user)->put(route('expenses.update', $expense), [])->assertStatus(403);
+            $this->actingAs($user)->delete(route('expenses.destroy', $expense))->assertStatus(403);
+        }
+
+        $this->assertDatabaseHas('expenses', ['id' => $expense->id]);
+    }
 }

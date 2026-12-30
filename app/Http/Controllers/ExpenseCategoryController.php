@@ -40,8 +40,13 @@ class ExpenseCategoryController extends Controller
             'user_agent'   => request()->userAgent(),
         ]);
 
+        $rawMonth = $request->input('month');
+        $month = (is_string($rawMonth) && preg_match('/^(?!0000)\d{4}-(0[1-9]|1[0-2])\z/', $rawMonth) === 1)
+            ? $rawMonth
+            : now()->format('Y-m');
+
         return redirect()
-            ->route('expenses.index', ['month' => $request->input('month', now()->format('Y-m'))])
+            ->route('expenses.index', ['month' => $month])
             ->with('success', __('Category ":name" added successfully.', ['name' => $category->name]));
     }
 }

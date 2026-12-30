@@ -11,12 +11,18 @@
     <div class="flex items-center gap-2 text-gray-900">
         <h2 class="text-xl font-bold">{{ __('Expenses') }}</h2>
         <span class="px-2.5 py-0.5 rounded-full text-sm font-medium bg-gray-100 text-gray-700">
-            {{ \Carbon\Carbon::parse($month . '-01')->format('F Y') }}
+            {{ $monthLabel }}
         </span>
     </div>
     <div class="flex items-center gap-3">
         <form method="GET" action="{{ route('expenses.index') }}" class="flex items-center gap-2">
-            <input type="month" name="month" value="{{ request('month', $month) }}" onchange="this.form.submit()"
+            @if(request()->filled('search'))
+                <input type="hidden" name="search" value="{{ request('search') }}">
+            @endif
+            @if(request()->filled('category') && request('category') !== 'all')
+                <input type="hidden" name="category" value="{{ request('category') }}">
+            @endif
+            <input type="month" name="month" value="{{ $month }}" onchange="this.form.submit()"
                    class="px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:border-transparent"
                    style="--tw-ring-color: #22C55E;">
         </form>
@@ -74,7 +80,7 @@
     <div class="flex-1 bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
         <div class="px-6 py-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <form method="GET" action="{{ route('expenses.index') }}" class="flex flex-wrap gap-3 w-full">
-                <input type="hidden" name="month" value="{{ request('month', $month) }}">
+                <input type="hidden" name="month" value="{{ $month }}">
                 <div class="relative flex-1 min-w-[200px]">
                     <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
                     <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Search title or recipient...') }}"
@@ -89,7 +95,7 @@
                     @endforeach
                 </select>
                 <button type="submit" class="px-4 py-2 rounded-xl text-white text-sm font-medium" style="background-color:#22C55E;">{{ __('Search') }}</button>
-                @if(request()->hasAny(['search', 'category']) && (request('search') != '' || request('category') != 'all'))
+                @if(request()->filled('search') || (request()->filled('category') && request('category') !== 'all'))
                     <a href="{{ route('expenses.index', ['month' => $month]) }}" class="px-4 py-2 bg-gray-100 text-gray-600 rounded-xl text-sm font-medium hover:bg-gray-200">{{ __('Clear') }}</a>
                 @endif
             </form>
@@ -104,6 +110,7 @@
                         <th class="px-6 py-4 font-medium">{{ __('Category') }}</th>
                         <th class="px-6 py-4 font-medium">{{ __('Paid To') }}</th>
                         <th class="px-6 py-4 font-medium text-right">{{ __('Amount') }}</th>
+                        <th class="px-6 py-4 font-medium">{{ __('Receipt') }}</th>
                         <th class="px-6 py-4 font-medium text-right">{{ __('Actions') }}</th>
                     </tr>
                 </thead>
@@ -124,24 +131,43 @@
                         </td>
                         <td class="px-6 py-4 text-gray-600">{{ $expense->paid_to ?? '—' }}</td>
                         <td class="px-6 py-4 text-right font-bold text-gray-900">{{ number_format($expense->amount, 2) }}</td>
+                        <td class="px-6 py-4">
+                            @if($expense->receipt_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($expense->receipt_image))
+                                <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($expense->receipt_image) }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   title="{{ __('View receipt') }}"
+                                   class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-green-50 text-green-700 hover:bg-green-100 transition-colors">
+                                    <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
+                                    {{ __('View') }}
+                                </a>
+                            @elseif($expense->receipt_image)
+                                <span class="text-xs text-gray-400" title="{{ __('Receipt file missing') }}">{{ __('Missing') }}</span>
+                            @else
+                                <span class="text-gray-300">—</span>
+                            @endif
+                        </td>
                         <td class="px-6 py-4 text-right">
                             <div class="flex items-center justify-end gap-2">
                                 <a href="{{ route('expenses.edit', $expense) }}" class="p-1.5 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-blue-50 transition-colors">
                                     <i data-lucide="edit-2" class="w-4 h-4"></i>
                                 </a>
-                                <form action="{{ route('expenses.destroy', $expense) }}" method="POST" onsubmit="return confirm('{{ __('Are you sure you want to delete this expense?') }}');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors">
-                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                    </button>
-                                </form>
+                                <button type="button"
+                                        data-url="{{ route('expenses.destroy', $expense) }}"
+                                        data-title="{{ __('Delete Expense?') }}"
+                                        data-message="{{ __('Are you sure you want to delete') }} <strong>{{ e($expense->title) }}</strong>?"
+                                        onclick="openDeleteModal(this.dataset.url, this.dataset.title, this.dataset.message)"
+                                        aria-label="{{ __('Delete expense') }}"
+                                        title="{{ __('Delete expense') }}"
+                                        class="p-1.5 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
                             </div>
                         </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="px-6 py-12 text-center">
+                        <td colspan="7" class="px-6 py-12 text-center">
                             <div class="flex flex-col items-center">
                                 <i data-lucide="receipt" class="w-8 h-8 text-gray-300 mb-3"></i>
                                 <p class="font-medium text-gray-900">{{ __('No expenses recorded for this month.') }}</p>
@@ -178,14 +204,16 @@
                     <div class="space-y-4">
                         @foreach($categoryBreakdown as $cat)
                             @php
-                                $percentage = $totalMonthlyExpenses > 0 ? ($cat->total / $totalMonthlyExpenses) * 100 : 0;
+                                $percentage = $totalMonthlyExpenses > 0
+                                    ? min(100, round(($cat->total / $totalMonthlyExpenses) * 100, 2))
+                                    : 0;
                             @endphp
                             <div>
                                 <div class="flex justify-between items-end mb-1">
                                     <span class="text-sm font-medium text-gray-700">{{ $cat->name }}</span>
                                     <span class="text-sm font-bold text-gray-900">{{ number_format($cat->total, 0) }}</span>
                                 </div>
-                                <div class="w-full bg-gray-100 rounded-full h-2">
+                                <div class="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
                                     <div class="h-2 rounded-full" style="width: {{ $percentage }}%; background-color:#22C55E;"></div>
                                 </div>
                             </div>
@@ -199,8 +227,6 @@
     </div>
 
 </div>
-
-@endsection
 
 {{-- ── Add Category Modal ─────────────────────────────────────────────────── --}}
 <div id="add-category-modal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -233,7 +259,6 @@
                        value="{{ old('name') }}"
                        required
                        maxlength="100"
-                       autofocus
                        class="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white text-gray-900 text-sm"
                        placeholder="{{ __('e.g. Electricity') }}">
             </div>
@@ -252,6 +277,10 @@
         </form>
     </div>
 </div>
+
+<x-delete-modal />
+
+@endsection
 
 @push('scripts')
 <script>

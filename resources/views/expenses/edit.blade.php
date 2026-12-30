@@ -81,16 +81,29 @@
                 <div class="md:col-span-2">
                     <label class="block text-sm font-medium text-gray-700 mb-1.5">{{ __('Receipt Image') }}</label>
                     @if($expense->receipt_image)
-                        <div class="mb-3">
-                            <p class="text-xs text-gray-500 mb-2">{{ __('Current Image:') }}</p>
-                            <img src="{{ Storage::url($expense->receipt_image) }}" alt="Receipt" class="h-32 rounded-lg border border-gray-200 object-cover">
+                        <div class="mb-3 space-y-2">
+                            @if(\Illuminate\Support\Facades\Storage::disk('public')->exists($expense->receipt_image))
+                                <p class="text-xs text-gray-500">{{ __('Current Image:') }}</p>
+                                <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($expense->receipt_image) }}" target="_blank" rel="noopener noreferrer" class="inline-block">
+                                    <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($expense->receipt_image) }}" alt="Receipt" class="h-32 rounded-lg border border-gray-200 object-cover">
+                                </a>
+                            @else
+                                <p class="text-xs text-amber-600">{{ __('The stored receipt file could not be found. You can remove it or upload a new image.') }}</p>
+                            @endif
+                            <div>
+                                <label class="inline-flex items-center gap-2 text-xs text-red-600 cursor-pointer select-none">
+                                    <input type="checkbox" name="remove_receipt" value="1" {{ old('remove_receipt') ? 'checked' : '' }}
+                                           class="rounded border-gray-300 text-red-600 focus:ring-red-500">
+                                    <span>{{ __('Remove current receipt') }}</span>
+                                </label>
+                            </div>
                         </div>
                     @endif
-                    <input type="file" name="receipt_image" accept="image/*"
-                           class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:border-transparent text-sm"
-                           style="--tw-ring-color: #22C55E;">
-                    <p class="text-xs text-gray-500 mt-1">{{ __('Upload a new image to replace the current one.') }}</p>
+                    <input type="file" name="receipt_image" accept="image/jpeg,image/png,image/gif,image/webp"
+                           class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100">
+                    <p class="text-xs text-gray-500 mt-1">{{ __('Upload a new image to replace the current one. Max size: 5MB. Formats: JPEG, PNG, GIF, WEBP.') }}</p>
                     @error('receipt_image')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
+                    @error('remove_receipt')<p class="text-red-500 text-xs mt-1">{{ $message }}</p>@enderror
                 </div>
             </div>
 
