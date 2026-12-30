@@ -149,7 +149,10 @@ export function queueAttendanceCreate(payload) {
  * @param {Object} payload - { expense_category_id, title, amount, expense_date, paid_to?, notes? }
  */
 export function queueExpenseCreate(payload) {
-    return queueAction('expense_create', payload);
+    return queueAction('expense_create', {
+        ...payload,
+        mutation_id: payload.mutation_id || (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : null),
+    });
 }
 
 /**

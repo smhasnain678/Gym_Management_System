@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\Attendance;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
@@ -13,6 +14,8 @@ use App\Models\MembershipPlan;
 use App\Models\Trainer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class OfflineSyncTest extends TestCase
@@ -265,6 +268,396 @@ class OfflineSyncTest extends TestCase
 
         $response->assertOk();
         $this->assertDatabaseHas('expenses', ['title' => 'Monthly Rent', 'amount' => 25000]);
+    }
+
+    public function test_sync_expense_create_records_mutation_and_activity_log(): void
+    {
+        $user       = $this->createOwner();
+        $category   = ExpenseCategory::create(['name' => 'Utilities']);
+        $mutationId = (string) Str::uuid();
+
+        $response = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                [
+                    'type' => 'expense_create',
+                    'data' => [
+                        'mutation_id'         => "  {$mutationId}  ",
+                        'expense_category_id' => (string) $category->id,
+                        'title'               => '  Electricity Bill  ',
+                        'amount'              => '1500.50',
+                        'expense_date'        => now()->toDateString(),
+                        'paid_to'             => '  Power Utility  ',
+                        'notes'               => '  June billing  ',
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('synced', 1);
+        $response->assertJsonPath('failed', 0);
+        $response->assertJsonPath('results.0.status', 'success');
+
+        $expense = Expense::where('title', 'Electricity Bill')->firstOrFail();
+        $this->assertSame($expense->id, $response->json('results.0.id'));
+        $this->assertSame('Power Utility', $expense->paid_to);
+        $this->assertSame('June billing', $expense->notes);
+
+        $this->assertDatabaseHas('synced_mutations', [
+            'mutation_id' => $mutationId,
+            'user_id'     => $user->id,
+            'action_type' => 'expense_create',
+        ]);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id'      => $user->id,
+            'action'       => 'Expense Added',
+            'description'  => 'Expense of 1,500.50 added for Utilities.',
+            'subject_type' => Expense::class,
+            'subject_id'   => $expense->id,
+        ]);
+    }
+
+    public function test_sync_expense_create_without_mutation_id_remains_backward_compatible(): void
+    {
+        $user     = $this->createOwner();
+        $category = ExpenseCategory::create(['name' => 'Maintenance']);
+
+        $response = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                [
+                    'type' => 'expense_create',
+                    'data' => [
+                        'expense_category_id' => $category->id,
+                        'title'               => 'Legacy Queued Expense',
+                        'amount'              => 850.00,
+                        'expense_date'        => now()->toDateString(),
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('synced', 1);
+
+        $expense = Expense::where('title', 'Legacy Queued Expense')->firstOrFail();
+        $this->assertDatabaseCount('synced_mutations', 0);
+        $this->assertDatabaseHas('activity_logs', [
+            'action'       => 'Expense Added',
+            'subject_type' => Expense::class,
+            'subject_id'   => $expense->id,
+        ]);
+    }
+
+    public function test_sync_expense_create_replayed_mutation_id_creates_single_expense_and_log(): void
+    {
+        $user       = $this->createOwner();
+        $category   = ExpenseCategory::create(['name' => 'Equipment']);
+        $mutationId = (string) Str::uuid();
+
+        $payload = [
+            'actions' => [
+                [
+                    'type' => 'expense_create',
+                    'data' => [
+                        'mutation_id'         => $mutationId,
+                        'expense_category_id' => $category->id,
+                        'title'               => 'Dumbbells Purchase',
+                        'amount'              => 12000,
+                        'expense_date'        => now()->toDateString(),
+                    ],
+                ],
+            ],
+        ];
+
+        $first = $this->actingAs($user)->postJson(route('api.offline.sync'), $payload);
+        $first->assertOk();
+        $first->assertJsonPath('synced', 1);
+        $this->assertNotNull($first->json('results.0.id'));
+
+        $second = $this->actingAs($user)->postJson(route('api.offline.sync'), $payload);
+        $second->assertOk();
+        $second->assertJsonPath('synced', 1);
+        $second->assertJsonPath('results.0.status', 'success');
+        $this->assertNull($second->json('results.0.id'));
+
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertSame(1, ActivityLog::where('action', 'Expense Added')->count());
+        $this->assertDatabaseCount('synced_mutations', 1);
+    }
+
+    public function test_sync_expense_create_duplicate_mutation_ids_in_same_batch_creates_single_expense(): void
+    {
+        $user       = $this->createOwner();
+        $category   = ExpenseCategory::create(['name' => 'Salaries']);
+        $mutationId = (string) Str::uuid();
+
+        $action = [
+            'type' => 'expense_create',
+            'data' => [
+                'mutation_id'         => $mutationId,
+                'expense_category_id' => $category->id,
+                'title'               => 'Trainer Salary',
+                'amount'              => 30000,
+                'expense_date'        => now()->toDateString(),
+            ],
+        ];
+
+        $response = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+            'actions' => [$action, $action],
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('synced', 2);
+        $response->assertJsonPath('failed', 0);
+        $response->assertJsonPath('results.0.status', 'success');
+        $response->assertJsonPath('results.1.status', 'success');
+        $this->assertNotNull($response->json('results.0.id'));
+        $this->assertNull($response->json('results.1.id'));
+
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertSame(1, ActivityLog::where('action', 'Expense Added')->count());
+        $this->assertDatabaseCount('synced_mutations', 1);
+    }
+
+    public function test_sync_expense_create_invalid_payload_does_not_consume_mutation_id(): void
+    {
+        $user       = $this->createOwner();
+        $category   = ExpenseCategory::create(['name' => 'Rent']);
+        $mutationId = (string) Str::uuid();
+
+        $fail = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                [
+                    'type' => 'expense_create',
+                    'data' => [
+                        'mutation_id'         => $mutationId,
+                        'expense_category_id' => $category->id,
+                        'title'               => 'Invalid Retry Expense',
+                        'amount'              => -100,
+                        'expense_date'        => now()->toDateString(),
+                    ],
+                ],
+            ],
+        ]);
+
+        $fail->assertStatus(422);
+        $fail->assertJsonPath('synced', 0);
+        $fail->assertJsonPath('failed', 1);
+        $this->assertDatabaseCount('expenses', 0);
+        $this->assertDatabaseMissing('synced_mutations', ['mutation_id' => $mutationId]);
+        $this->assertSame(0, ActivityLog::where('action', 'Expense Added')->count());
+
+        $retry = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                [
+                    'type' => 'expense_create',
+                    'data' => [
+                        'mutation_id'         => $mutationId,
+                        'expense_category_id' => $category->id,
+                        'title'               => 'Valid Retry Expense',
+                        'amount'              => 500,
+                        'expense_date'        => now()->toDateString(),
+                    ],
+                ],
+            ],
+        ]);
+
+        $retry->assertOk();
+        $retry->assertJsonPath('synced', 1);
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertDatabaseHas('synced_mutations', [
+            'mutation_id' => $mutationId,
+            'action_type' => 'expense_create',
+        ]);
+        $this->assertSame(1, ActivityLog::where('action', 'Expense Added')->count());
+    }
+
+    public function test_sync_expense_create_validates_amount_date_category_lengths_and_mutation_id(): void
+    {
+        $user     = $this->createOwner();
+        $category = ExpenseCategory::create(['name' => 'Miscellaneous']);
+        $today    = now()->toDateString();
+
+        $base = [
+            'expense_category_id' => $category->id,
+            'title'               => 'Valid Title',
+            'amount'              => 100.00,
+            'expense_date'        => $today,
+        ];
+
+        $invalidCases = [
+            'zero amount'         => array_merge($base, ['amount' => 0]),
+            'negative amount'     => array_merge($base, ['amount' => -50]),
+            'non-numeric amount'  => array_merge($base, ['amount' => 'abc']),
+            'overflow amount'     => array_merge($base, ['amount' => 100000000.00]),
+            'missing date'        => array_diff_key($base, ['expense_date' => true]),
+            'invalid date'        => array_merge($base, ['expense_date' => 'not-a-date']),
+            'missing category'    => array_merge($base, ['expense_category_id' => 99999]),
+            'non-int category'    => array_merge($base, ['expense_category_id' => 'abc']),
+            'empty title'         => array_merge($base, ['title' => '']),
+            'whitespace title'    => array_merge($base, ['title' => '   ']),
+            'title over 150'      => array_merge($base, ['title' => str_repeat('T', 151)]),
+            'paid_to over 150'    => array_merge($base, ['paid_to' => str_repeat('P', 151)]),
+            'notes over 1000'     => array_merge($base, ['notes' => str_repeat('N', 1001)]),
+            'malformed uuid'      => array_merge($base, ['mutation_id' => 'not-a-uuid']),
+            'oversized uuid'      => array_merge($base, ['mutation_id' => str_repeat('a', 40)]),
+            'non-string uuid'     => array_merge($base, ['mutation_id' => ['bad']]),
+        ];
+
+        foreach ($invalidCases as $label => $data) {
+            $response = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+                'actions' => [['type' => 'expense_create', 'data' => $data]],
+            ]);
+
+            $response->assertStatus(422, "Expected 422 for case: {$label}");
+            $response->assertJsonPath('synced', 0);
+            $response->assertJsonPath('failed', 1);
+            $response->assertJsonPath('results.0.status', 'error');
+        }
+
+        $this->assertDatabaseCount('expenses', 0);
+        $this->assertDatabaseCount('synced_mutations', 0);
+
+        // Exact decimal(10,2) max is accepted
+        $maxResponse = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                [
+                    'type' => 'expense_create',
+                    'data' => array_merge($base, [
+                        'title'  => 'Max Amount Expense',
+                        'amount' => 99999999.99,
+                    ]),
+                ],
+            ],
+        ]);
+
+        $maxResponse->assertOk();
+        $maxResponse->assertJsonPath('synced', 1);
+        $this->assertDatabaseHas('expenses', [
+            'title'  => 'Max Amount Expense',
+            'amount' => 99999999.99,
+        ]);
+    }
+
+    public function test_sync_expense_create_rolls_back_expense_and_mutation_if_activity_log_fails(): void
+    {
+        $user       = $this->createOwner();
+        $category   = ExpenseCategory::create(['name' => 'Utilities']);
+        $mutationId = (string) Str::uuid();
+        $eventName  = 'eloquent.creating: ' . ActivityLog::class;
+
+        Event::listen($eventName, function () {
+            throw new \RuntimeException('Simulated offline expense audit failure');
+        });
+
+        try {
+            $response = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+                'actions' => [
+                    [
+                        'type' => 'expense_create',
+                        'data' => [
+                            'mutation_id'         => $mutationId,
+                            'expense_category_id' => $category->id,
+                            'title'               => 'Rollback Test Expense',
+                            'amount'              => 400,
+                            'expense_date'        => now()->toDateString(),
+                        ],
+                    ],
+                ],
+            ]);
+        } finally {
+            Event::forget($eventName);
+        }
+
+        $response->assertStatus(422);
+        $response->assertJsonPath('synced', 0);
+        $response->assertJsonPath('failed', 1);
+        $this->assertDatabaseCount('expenses', 0);
+        $this->assertDatabaseMissing('synced_mutations', ['mutation_id' => $mutationId]);
+    }
+
+    public function test_sync_expense_create_mixed_valid_and_invalid_batch(): void
+    {
+        $user       = $this->createOwner();
+        $category   = ExpenseCategory::create(['name' => 'Equipment']);
+        $validId    = (string) Str::uuid();
+        $invalidId  = (string) Str::uuid();
+
+        $response = $this->actingAs($user)->postJson(route('api.offline.sync'), [
+            'actions' => [
+                [
+                    'type' => 'expense_create',
+                    'data' => [
+                        'mutation_id'         => $validId,
+                        'expense_category_id' => $category->id,
+                        'title'               => 'Valid Batch Expense',
+                        'amount'              => 750,
+                        'expense_date'        => now()->toDateString(),
+                    ],
+                ],
+                [
+                    'type' => 'expense_create',
+                    'data' => [
+                        'mutation_id'         => $invalidId,
+                        'expense_category_id' => $category->id,
+                        'title'               => 'Bad Batch Expense',
+                        'amount'              => -10,
+                        'expense_date'        => now()->toDateString(),
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('synced', 1);
+        $response->assertJsonPath('failed', 1);
+        $response->assertJsonPath('results.0.status', 'success');
+        $response->assertJsonPath('results.1.status', 'error');
+
+        $this->assertDatabaseHas('expenses', ['title' => 'Valid Batch Expense']);
+        $this->assertDatabaseMissing('expenses', ['title' => 'Bad Batch Expense']);
+        $this->assertDatabaseHas('synced_mutations', ['mutation_id' => $validId]);
+        $this->assertDatabaseMissing('synced_mutations', ['mutation_id' => $invalidId]);
+    }
+
+    public function test_sync_expense_create_deduplicates_even_after_category_is_deleted(): void
+    {
+        $user       = $this->createOwner();
+        $category   = ExpenseCategory::create(['name' => 'Temporary']);
+        $mutationId = (string) Str::uuid();
+
+        $payload = [
+            'actions' => [
+                [
+                    'type' => 'expense_create',
+                    'data' => [
+                        'mutation_id'         => $mutationId,
+                        'expense_category_id' => $category->id,
+                        'title'               => 'One-Off Expense',
+                        'amount'              => 300,
+                        'expense_date'        => now()->toDateString(),
+                    ],
+                ],
+            ],
+        ];
+
+        $this->actingAs($user)->postJson(route('api.offline.sync'), $payload)
+            ->assertOk()
+            ->assertJsonPath('synced', 1);
+
+        // Remove the expense and its category after initial sync
+        Expense::query()->delete();
+        $category->delete();
+
+        // Replaying the same mutation_id still deduplicates cleanly before category validation
+        $replay = $this->actingAs($user)->postJson(route('api.offline.sync'), $payload);
+        $replay->assertOk();
+        $replay->assertJsonPath('synced', 1);
+        $replay->assertJsonPath('failed', 0);
+        $replay->assertJsonPath('results.0.status', 'success');
+        $this->assertNull($replay->json('results.0.id'));
+        $this->assertDatabaseCount('expenses', 0);
     }
 
     // ─── fee_payment_create ────────────────────────────────────────────────────

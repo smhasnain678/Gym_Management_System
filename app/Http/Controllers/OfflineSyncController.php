@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 /**
  * OfflineSyncController — Phase 14 + Phase 15
@@ -248,20 +249,89 @@ class OfflineSyncController extends Controller
         ]);
     }
 
-    private function handleExpenseCreate(array $data): Expense
+    private function handleExpenseCreate(array $data): object
     {
-        $allowed = [
-            'expense_category_id', 'title', 'amount',
-            'expense_date', 'paid_to', 'notes',
-        ];
+        $normalized = $data;
 
-        $filtered = array_intersect_key($data, array_flip($allowed));
-
-        if (empty($filtered['expense_category_id']) || empty($filtered['title']) || empty($filtered['amount'])) {
-            throw new \InvalidArgumentException('expense_create requires expense_category_id, title, and amount.');
+        foreach (['title', 'paid_to', 'notes', 'mutation_id'] as $field) {
+            if (array_key_exists($field, $normalized) && is_string($normalized[$field])) {
+                $normalized[$field] = trim($normalized[$field]);
+            }
         }
 
-        return Expense::create($filtered);
+        foreach (['paid_to', 'notes', 'mutation_id'] as $nullableField) {
+            if (array_key_exists($nullableField, $normalized) && $normalized[$nullableField] === '') {
+                $normalized[$nullableField] = null;
+            }
+        }
+
+        $mutationId = $normalized['mutation_id'] ?? null;
+
+        $mutationValidator = Validator::make(
+            ['mutation_id' => $mutationId],
+            ['mutation_id' => 'nullable|uuid'],
+            ['mutation_id.uuid' => 'expense_create: mutation_id must be a valid UUID.']
+        );
+
+        if ($mutationValidator->fails()) {
+            throw new \InvalidArgumentException($mutationValidator->errors()->first());
+        }
+
+        if ($mutationId !== null) {
+            $alreadySynced = DB::table('synced_mutations')
+                ->where('mutation_id', $mutationId)
+                ->exists();
+
+            if ($alreadySynced) {
+                return (object) ['id' => null, 'status' => 'success', 'deduplicated' => true];
+            }
+        }
+
+        $validator = Validator::make($normalized, [
+            'expense_category_id' => 'required|integer|exists:expense_categories,id',
+            'title'               => 'required|string|max:150',
+            'amount'              => 'required|numeric|min:0.01|max:99999999.99',
+            'expense_date'        => 'required|date',
+            'paid_to'             => 'nullable|string|max:150',
+            'notes'               => 'nullable|string|max:1000',
+        ]);
+
+        if ($validator->fails()) {
+            throw new \InvalidArgumentException($validator->errors()->first());
+        }
+
+        $validated = $validator->validated();
+
+        if ($mutationId !== null) {
+            try {
+                DB::table('synced_mutations')->insert([
+                    'mutation_id' => $mutationId,
+                    'user_id'     => auth()->id(),
+                    'action_type' => 'expense_create',
+                    'created_at'  => now(),
+                ]);
+            } catch (\Illuminate\Database\QueryException $e) {
+                if ($this->isUniqueConstraintViolation($e)) {
+                    return (object) ['id' => null, 'status' => 'success', 'deduplicated' => true];
+                }
+                throw $e;
+            }
+        }
+
+        $expense = Expense::create($validated);
+        $expense->load('expenseCategory');
+
+        ActivityLog::create([
+            'user_id'      => auth()->id(),
+            'action'       => 'Expense Added',
+            'description'  => 'Expense of ' . number_format($expense->amount, 2) . ' added for ' . $expense->expenseCategory->name . '.',
+            'subject_type' => Expense::class,
+            'subject_id'   => $expense->id,
+            'ip_address'   => request()->ip(),
+            'user_agent'   => request()->userAgent(),
+        ]);
+
+        return $expense;
     }
 
     private function handleFeePaymentCreate(array $data): object
