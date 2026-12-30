@@ -281,7 +281,11 @@ class ReportController extends Controller
             $query->whereDate('expense_date', '<=', $request->end_date);
         }
         if ($request->filled('month')) {
-            $date = Carbon::parse($request->month);
+            $rawMonth = $request->input('month');
+            $validMonth = (is_string($rawMonth) && preg_match('/^(?!0000)\d{4}-(0[1-9]|1[0-2])\z/', $rawMonth) === 1)
+                ? $rawMonth
+                : now()->format('Y-m');
+            $date = Carbon::createFromFormat('!Y-m', $validMonth);
             $query->whereYear('expense_date', $date->year)
                   ->whereMonth('expense_date', $date->month);
         }
