@@ -187,17 +187,25 @@
     {{-- Category Breakdown Sidebar --}}
     <div class="w-full xl:w-80 flex-shrink-0">
         <div class="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden sticky top-6">
-            <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
-                <h3 class="text-base font-semibold text-gray-900 flex items-center gap-2">
-                    <i data-lucide="pie-chart" class="w-5 h-5" style="color:#22C55E;"></i>
-                    {{ __('Category Breakdown') }}
+            <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between gap-2">
+                <h3 class="text-base font-semibold text-gray-900 flex items-center gap-2 min-w-0">
+                    <i data-lucide="pie-chart" class="w-5 h-5 flex-shrink-0" style="color:#22C55E;"></i>
+                    <span class="truncate">{{ __('Category Breakdown') }}</span>
                 </h3>
-                <button type="button" onclick="openAddCategoryModal()"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors hover:opacity-90"
-                        style="background-color:#22C55E;">
-                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                    {{ __('Add Category') }}
-                </button>
+                <div class="flex items-center gap-1.5 flex-shrink-0">
+                    <button type="button" onclick="openManageCategoriesModal()"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors"
+                            title="{{ __('Manage Categories') }}">
+                        <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+                        {{ __('Manage') }}
+                    </button>
+                    <button type="button" onclick="openAddCategoryModal()"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors hover:opacity-90"
+                            style="background-color:#22C55E;">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        {{ __('Add') }}
+                    </button>
+                </div>
             </div>
             <div class="p-6">
                 @if($categoryBreakdown->count() > 0)
@@ -228,6 +236,80 @@
 
 </div>
 
+{{-- ── Manage Categories Modal ────────────────────────────────────────────── --}}
+<div id="manage-categories-modal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
+            <h3 class="text-lg font-bold text-gray-900">{{ __('Manage Expense Categories') }}</h3>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="openAddCategoryModal()"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors hover:opacity-90"
+                        style="background-color:#22C55E;">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    {{ __('Add Category') }}
+                </button>
+                <button type="button" onclick="closeManageCategoriesModal()" class="text-gray-400 hover:text-gray-600" aria-label="{{ __('Close') }}">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="p-6 overflow-y-auto space-y-2">
+            @forelse($categories as $cat)
+                @php
+                    $assignedCount = (int) ($cat->expenses_count ?? 0);
+                    $deleteWarning = $assignedCount > 0
+                        ? __('This category has') . ' <strong>' . $assignedCount . '</strong> ' . __('assigned expense(s). Deletion will be blocked until those expenses are reassigned or deleted.')
+                        : '';
+                @endphp
+                <div class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-gray-200 bg-gray-50">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-900 truncate">{{ $cat->name }}</p>
+                        <p class="text-xs {{ $assignedCount > 0 ? 'text-amber-600' : 'text-gray-500' }}">
+                            {{ trans_choice(':count expense|:count expenses', $assignedCount, ['count' => $assignedCount]) }}
+                            @if($assignedCount > 0)
+                                · {{ __('In use') }}
+                            @endif
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-shrink-0">
+                        <button type="button"
+                                data-id="{{ $cat->id }}"
+                                data-name="{{ $cat->name }}"
+                                data-url="{{ route('expense-categories.update', $cat) }}"
+                                onclick="openEditCategoryModal(this.dataset.id, this.dataset.url, this.dataset.name)"
+                                aria-label="{{ __('Edit category') }}"
+                                title="{{ __('Edit category') }}"
+                                class="p-1.5 text-gray-400 hover:text-blue-600 rounded-lg hover:bg-blue-50 transition-colors">
+                            <i data-lucide="edit-2" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button"
+                                data-url="{{ route('expense-categories.destroy', ['expenseCategory' => $cat, 'month' => $month]) }}"
+                                data-title="{{ __('Delete Category?') }}"
+                                data-message="{{ __('Are you sure you want to delete') }} <strong>{{ e($cat->name) }}</strong>?"
+                                data-warning="{{ $deleteWarning }}"
+                                onclick="openDeleteModal(this.dataset.url, this.dataset.title, this.dataset.message, this.dataset.warning || null)"
+                                aria-label="{{ __('Delete category') }}"
+                                title="{{ $assignedCount > 0 ? __('Category is in use and cannot be deleted') : __('Delete category') }}"
+                                class="p-1.5 {{ $assignedCount > 0 ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50' : 'text-gray-400 hover:text-red-600 hover:bg-red-50' }} rounded-lg transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            @empty
+                <p class="text-sm text-gray-500 text-center py-6">{{ __('No expense categories found.') }}</p>
+            @endforelse
+        </div>
+
+        <div class="px-6 py-4 border-t border-gray-100 flex justify-end flex-shrink-0">
+            <button type="button" onclick="closeManageCategoriesModal()"
+                    class="px-5 py-2.5 text-sm font-semibold rounded-xl border-2 border-gray-300 bg-white hover:bg-gray-50 transition-colors text-gray-700">
+                {{ __('Close') }}
+            </button>
+        </div>
+    </div>
+</div>
+
 {{-- ── Add Category Modal ─────────────────────────────────────────────────── --}}
 <div id="add-category-modal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
@@ -240,10 +322,11 @@
 
         <form action="{{ route('expense-categories.store') }}" method="POST" class="p-6 space-y-4">
             @csrf
+            <input type="hidden" name="category_form" value="add">
             {{-- Pass current month so redirect preserves the selected month --}}
             <input type="hidden" name="month" value="{{ $month }}">
 
-            @if($errors->has('name'))
+            @if($errors->has('name') && old('category_form') !== 'edit')
             <div class="p-3 rounded-xl text-sm text-red-700 bg-red-50 border border-red-100">
                 {{ $errors->first('name') }}
             </div>
@@ -256,7 +339,7 @@
                 <input type="text"
                        id="category-name"
                        name="name"
-                       value="{{ old('name') }}"
+                       value="{{ old('category_form') === 'add' ? old('name') : '' }}"
                        required
                        maxlength="100"
                        class="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white text-gray-900 text-sm"
@@ -278,6 +361,66 @@
     </div>
 </div>
 
+{{-- ── Edit Category Modal ────────────────────────────────────────────────── --}}
+@php
+    $editingCategory = old('category_form') === 'edit' && old('edit_category_id')
+        ? $categories->firstWhere('id', (int) old('edit_category_id'))
+        : null;
+@endphp
+<div id="edit-category-modal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+            <h3 class="text-lg font-bold text-gray-900">{{ __('Edit Expense Category') }}</h3>
+            <button type="button" onclick="closeEditCategoryModal()" class="text-gray-400 hover:text-gray-600" aria-label="{{ __('Close') }}">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <form id="edit-category-form"
+              action="{{ $editingCategory ? route('expense-categories.update', $editingCategory) : '#' }}"
+              method="POST"
+              class="p-6 space-y-4">
+            @csrf
+            @method('PUT')
+            <input type="hidden" name="category_form" value="edit">
+            <input type="hidden" name="edit_category_id" id="edit-category-id" value="{{ $editingCategory ? $editingCategory->id : '' }}">
+            <input type="hidden" name="month" value="{{ $month }}">
+
+            @if($errors->has('name') && old('category_form') === 'edit')
+            <div class="p-3 rounded-xl text-sm text-red-700 bg-red-50 border border-red-100">
+                {{ $errors->first('name') }}
+            </div>
+            @endif
+
+            <div>
+                <label for="edit-category-name" class="block text-sm font-medium text-gray-700 mb-1.5">
+                    {{ __('Category Name') }} <span class="text-red-500">*</span>
+                </label>
+                <input type="text"
+                       id="edit-category-name"
+                       name="name"
+                       value="{{ old('category_form') === 'edit' ? old('name') : '' }}"
+                       required
+                       maxlength="100"
+                       class="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 bg-white text-gray-900 text-sm"
+                       placeholder="{{ __('e.g. Electricity') }}">
+            </div>
+
+            <div class="pt-2 flex justify-end gap-3 border-t border-gray-100">
+                <button type="button" onclick="closeEditCategoryModal()"
+                        class="px-5 py-2.5 text-sm font-semibold rounded-xl border-2 border-gray-300 bg-white hover:bg-gray-50 transition-colors text-gray-700">
+                    {{ __('Cancel') }}
+                </button>
+                <button type="submit"
+                        class="px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-sm hover:opacity-90 transition-all active:scale-95"
+                        style="background-color:#22C55E;">
+                    {{ __('Save Changes') }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <x-delete-modal />
 
 @endsection
@@ -292,13 +435,43 @@ function openAddCategoryModal() {
 function closeAddCategoryModal() {
     document.getElementById('add-category-modal').classList.add('hidden');
 }
-// Re-open modal if validation failed so the user sees the error
-@if($errors->has('name') && old('name') !== null)
+function openManageCategoriesModal() {
+    document.getElementById('manage-categories-modal').classList.remove('hidden');
+}
+function closeManageCategoriesModal() {
+    document.getElementById('manage-categories-modal').classList.add('hidden');
+}
+function openEditCategoryModal(id, url, name) {
+    document.getElementById('edit-category-id').value = id;
+    document.getElementById('edit-category-form').action = url;
+    document.getElementById('edit-category-name').value = name;
+    document.getElementById('edit-category-modal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('edit-category-name').focus(), 50);
+}
+function closeEditCategoryModal() {
+    document.getElementById('edit-category-modal').classList.add('hidden');
+}
+// Re-open the relevant modal if validation failed so the user sees the error
+@if($errors->has('name') && old('category_form') === 'edit' && $editingCategory)
+document.addEventListener('DOMContentLoaded', () => {
+    openManageCategoriesModal();
+    openEditCategoryModal(@json($editingCategory->id), @json(route('expense-categories.update', $editingCategory)), @json(old('name', $editingCategory->name)));
+});
+@elseif($errors->has('name') && old('category_form') === 'add')
+document.addEventListener('DOMContentLoaded', () => openAddCategoryModal());
+@elseif($errors->has('name') && old('name') !== null)
 document.addEventListener('DOMContentLoaded', () => openAddCategoryModal());
 @endif
 // Close on backdrop click
-document.getElementById('add-category-modal').addEventListener('click', function (e) {
-    if (e.target === this) closeAddCategoryModal();
+['add-category-modal', 'manage-categories-modal', 'edit-category-modal'].forEach(function (modalId) {
+    var el = document.getElementById(modalId);
+    if (el) {
+        el.addEventListener('click', function (e) {
+            if (e.target === this) {
+                this.classList.add('hidden');
+            }
+        });
+    }
 });
 </script>
 @endpush

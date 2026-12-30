@@ -193,5 +193,7 @@ Route::middleware('auth')->group(function () {
         // Expense Management
         Route::resource('expenses', ExpenseController::class)->except(['show']);
         Route::post('expense-categories', [ExpenseCategoryController::class, 'store'])->name('expense-categories.store');
+        Route::match(['put', 'patch'], 'expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'update'])->name('expense-categories.update');
+        Route::delete('expense-categories/{expenseCategory}', [ExpenseCategoryController::class, 'destroy'])->name('expense-categories.destroy');
     });
 });

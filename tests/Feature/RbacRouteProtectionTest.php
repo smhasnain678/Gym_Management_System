@@ -32,11 +32,21 @@ class RbacRouteProtectionTest extends TestCase
         $receptionist = User::factory()->create(['role' => 'receptionist', 'is_active' => true]);
         $member = User::factory()->create(['role' => 'member', 'is_active' => true]);
 
+        $category = ExpenseCategory::firstOrCreate(['name' => 'Utilities']);
+
+        $this->post(route('expense-categories.store'), ['name' => 'Guest Cat'])->assertRedirect('/login');
+        $this->put(route('expense-categories.update', $category), ['name' => 'Guest Rename'])->assertRedirect('/login');
+        $this->delete(route('expense-categories.destroy', $category))->assertRedirect('/login');
+
         foreach ([$trainer, $receptionist, $member] as $user) {
             $this->actingAs($user)->get(route('expenses.index'))->assertStatus(403);
             $this->actingAs($user)->post(route('expenses.store'), [])->assertStatus(403);
             $this->actingAs($user)->post(route('expense-categories.store'), [])->assertStatus(403);
+            $this->actingAs($user)->put(route('expense-categories.update', $category), ['name' => 'Blocked'])->assertStatus(403);
+            $this->actingAs($user)->delete(route('expense-categories.destroy', $category))->assertStatus(403);
         }
+
+        $this->assertDatabaseHas('expense_categories', ['id' => $category->id, 'name' => 'Utilities']);
     }
 
     public function test_non_admin_cannot_access_reports_routes(): void

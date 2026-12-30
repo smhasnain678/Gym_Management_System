@@ -65,7 +65,7 @@ class ExpenseController extends Controller
         // Get expenses for the table
         $expenses = $expensesQuery->orderByDesc('expenses.expense_date')->orderByDesc('expenses.id')->paginate(15)->withQueryString();
 
-        $categories = ExpenseCategory::orderBy('name')->get();
+        $categories = ExpenseCategory::withCount('expenses')->orderBy('name')->get();
 
         return view('expenses.index', compact(
             'expenses',

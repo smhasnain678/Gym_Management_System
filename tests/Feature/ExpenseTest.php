@@ -739,4 +739,233 @@ class ExpenseTest extends TestCase
 
         $this->assertDatabaseHas('expenses', ['id' => $expense->id]);
     }
+
+    public function test_expense_category_create_validation_trimming_and_activity_log(): void
+    {
+        $owner = $this->owner();
+
+        // Valid create trims surrounding whitespace and preserves valid month redirect
+        $createResponse = $this->actingAs($owner)->post(route('expense-categories.store'), [
+            'name'  => '  Insurance  ',
+            'month' => '2026-06',
+        ]);
+        $createResponse->assertRedirect(route('expenses.index', ['month' => '2026-06']));
+        $createResponse->assertSessionHas('success');
+
+        $category = ExpenseCategory::where('name', 'Insurance')->firstOrFail();
+        $this->assertDatabaseHas('activity_logs', [
+            'action'       => 'Expense Category Added',
+            'subject_type' => ExpenseCategory::class,
+            'subject_id'   => $category->id,
+        ]);
+
+        // Empty / whitespace-only rejected
+        $this->actingAs($owner)->post(route('expense-categories.store'), [
+            'name' => '   ',
+        ])->assertSessionHasErrors('name');
+
+        // Duplicate rejected (including with surrounding whitespace)
+        $this->actingAs($owner)->post(route('expense-categories.store'), [
+            'name' => '  Insurance  ',
+        ])->assertSessionHasErrors('name');
+
+        // Over 100 characters rejected
+        $this->actingAs($owner)->post(route('expense-categories.store'), [
+            'name' => str_repeat('A', 101),
+        ])->assertSessionHasErrors('name');
+    }
+
+    public function test_expense_category_update_rename_self_ignore_duplicate_and_activity_log(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::where('name', 'Equipment')->firstOrFail();
+        $existingExpense = Expense::create([
+            'title'               => 'Treadmill Motor',
+            'expense_category_id' => $category->id,
+            'amount'              => 500.00,
+            'expense_date'        => '2026-06-12',
+        ]);
+
+        // Updating with its own existing name succeeds
+        $this->actingAs($owner)->put(route('expense-categories.update', $category), [
+            'name'  => '  Equipment  ',
+            'month' => '2026-06',
+        ])->assertRedirect(route('expenses.index', ['month' => '2026-06']));
+
+        // Renaming to another existing category name fails
+        $this->actingAs($owner)->put(route('expense-categories.update', $category), [
+            'name' => 'Rent',
+        ])->assertSessionHasErrors('name');
+        $this->assertSame('Equipment', $category->fresh()->name);
+
+        // Empty / over 100 chars rejected
+        $this->actingAs($owner)->put(route('expense-categories.update', $category), [
+            'name' => '   ',
+        ])->assertSessionHasErrors('name');
+        $this->actingAs($owner)->put(route('expense-categories.update', $category), [
+            'name' => str_repeat('B', 101),
+        ])->assertSessionHasErrors('name');
+
+        // Valid rename updates DB, logs activity, and preserves malformed-month fallback
+        $updateResponse = $this->actingAs($owner)->put(route('expense-categories.update', $category), [
+            'name'  => '  Gym Equipment  ',
+            'month' => 'invalid-month',
+        ]);
+        $updateResponse->assertRedirect(route('expenses.index', ['month' => now()->format('Y-m')]));
+        $updateResponse->assertSessionHas('success');
+
+        $this->assertSame('Gym Equipment', $category->fresh()->name);
+        $this->assertSame('Gym Equipment', $existingExpense->fresh()->expenseCategory->name);
+        $this->assertDatabaseHas('activity_logs', [
+            'action'       => 'Expense Category Updated',
+            'subject_type' => ExpenseCategory::class,
+            'subject_id'   => $category->id,
+        ]);
+
+        // Linked expense reflects renamed category on index
+        $this->actingAs($owner)->get('/expenses?month=2026-06')
+            ->assertStatus(200)
+            ->assertSee('Gym Equipment');
+    }
+
+    public function test_expense_category_delete_unused_and_block_assigned_categories(): void
+    {
+        $owner = $this->owner();
+        $unused = ExpenseCategory::create(['name' => 'Marketing']);
+        $used = ExpenseCategory::where('name', 'Rent')->firstOrFail();
+
+        Expense::create([
+            'title'               => 'June Rent 1',
+            'expense_category_id' => $used->id,
+            'amount'              => 1000.00,
+            'expense_date'        => '2026-06-01',
+        ]);
+        Expense::create([
+            'title'               => 'June Rent 2',
+            'expense_category_id' => $used->id,
+            'amount'              => 500.00,
+            'expense_date'        => '2026-06-15',
+        ]);
+
+        // Deleting a category with assigned expenses is blocked with name and count
+        $blocked = $this->actingAs($owner)->delete(route('expense-categories.destroy', [
+            'expenseCategory' => $used,
+            'month'           => '2026-06',
+        ]));
+        $blocked->assertRedirect(route('expenses.index', ['month' => '2026-06']));
+        $blocked->assertSessionHas('error');
+        $errorMessage = session('error');
+        $this->assertStringContainsString('Rent', $errorMessage);
+        $this->assertStringContainsString('2', $errorMessage);
+        $this->assertDatabaseHas('expense_categories', ['id' => $used->id]);
+        $this->assertDatabaseCount('expenses', 2);
+        $this->assertDatabaseMissing('activity_logs', [
+            'action'     => 'Expense Category Deleted',
+            'subject_id' => $used->id,
+        ]);
+
+        // Deleting an unused category succeeds and logs activity
+        $deleted = $this->actingAs($owner)->delete(route('expense-categories.destroy', [
+            'expenseCategory' => $unused,
+            'month'           => '2026-06',
+        ]));
+        $deleted->assertRedirect(route('expenses.index', ['month' => '2026-06']));
+        $deleted->assertSessionHas('success');
+        $this->assertDatabaseMissing('expense_categories', ['id' => $unused->id]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action'       => 'Expense Category Deleted',
+            'subject_type' => ExpenseCategory::class,
+            'subject_id'   => $unused->id,
+        ]);
+    }
+
+    public function test_expense_category_delete_rolls_back_if_activity_log_fails(): void
+    {
+        $owner = $this->owner();
+        $category = ExpenseCategory::create(['name' => 'Temporary Category']);
+
+        $eventName = 'eloquent.creating: ' . ActivityLog::class;
+        \Illuminate\Support\Facades\Event::listen($eventName, function () {
+            throw new \RuntimeException('Simulated category audit failure');
+        });
+
+        try {
+            $this->withoutExceptionHandling()
+                ->actingAs($owner)
+                ->delete(route('expense-categories.destroy', $category));
+            $this->fail('Expected RuntimeException was not thrown.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Simulated category audit failure', $e->getMessage());
+        } finally {
+            \Illuminate\Support\Facades\Event::forget($eventName);
+        }
+
+        $this->assertDatabaseHas('expense_categories', ['id' => $category->id]);
+    }
+
+    public function test_manage_categories_modal_shows_zero_expense_categories_and_escapes_names(): void
+    {
+        $owner = $this->owner();
+        $xssCategory = ExpenseCategory::create(['name' => 'Misc <script>alert(1)</script>']);
+        $rent = ExpenseCategory::where('name', 'Rent')->firstOrFail();
+        Expense::create([
+            'title'               => 'Monthly Lease',
+            'expense_category_id' => $rent->id,
+            'amount'              => 1000.00,
+            'expense_date'        => now()->format('Y-m-d'),
+        ]);
+
+        $response = $this->actingAs($owner)->get('/expenses');
+        $response->assertStatus(200);
+        $html = $response->getContent();
+
+        $managePos = strpos($html, 'id="manage-categories-modal"');
+        $addPos = strpos($html, 'id="add-category-modal"');
+        $editPos = strpos($html, 'id="edit-category-modal"');
+        $deletePos = strpos($html, 'id="delete-modal"');
+        $mainPos = strpos($html, '<main');
+        $mainEndPos = strrpos($html, '</main>');
+
+        $this->assertNotFalse($managePos);
+        $this->assertNotFalse($addPos);
+        $this->assertNotFalse($editPos);
+        $this->assertNotFalse($deletePos);
+        $this->assertGreaterThan($mainPos, $managePos);
+        $this->assertLessThan($mainEndPos, $managePos);
+        $this->assertGreaterThan($managePos, $addPos);
+        $this->assertLessThan($mainEndPos, $addPos);
+        $this->assertGreaterThan($addPos, $editPos);
+        $this->assertLessThan($mainEndPos, $editPos);
+        $this->assertGreaterThan($editPos, $deletePos);
+        $this->assertLessThan($mainEndPos, $deletePos);
+
+        // Zero-expense category is listed with count and escaped safely
+        $this->assertStringContainsString('0 expenses', $html);
+        $this->assertStringContainsString('1 expense', $html);
+        $this->assertStringContainsString('In use', $html);
+        $this->assertStringContainsString(e($xssCategory->name), $html);
+        $this->assertStringContainsString(e(e($xssCategory->name)), $html);
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
+        $this->assertStringContainsString('assigned expense(s). Deletion will be blocked', $html);
+    }
+
+    public function test_expense_category_seeder_is_idempotent_with_existing_and_empty_tables(): void
+    {
+        // setUp() already seeded the six canonical categories
+        $this->assertSame(6, ExpenseCategory::count());
+        $this->seed(\Database\Seeders\ExpenseCategorySeeder::class);
+        $this->seed(\Database\Seeders\ExpenseCategorySeeder::class);
+        $this->assertSame(6, ExpenseCategory::count());
+
+        // Also idempotent starting from an empty table
+        ExpenseCategory::query()->delete();
+        $this->assertSame(0, ExpenseCategory::count());
+        $this->seed(\Database\Seeders\ExpenseCategorySeeder::class);
+        $this->seed(\Database\Seeders\ExpenseCategorySeeder::class);
+        $this->assertSame(6, ExpenseCategory::count());
+
+        foreach (\Database\Seeders\ExpenseCategorySeeder::DEFAULT_CATEGORIES as $name) {
+            $this->assertDatabaseHas('expense_categories', ['name' => $name]);
+        }
+    }
 }
